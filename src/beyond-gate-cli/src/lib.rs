@@ -151,7 +151,7 @@ pub trait ReadOperations {
         spell::list(session, query)
     }
 
-    /// Reads one selected spell subtree as untrusted HTML through the shared core.
+    /// Reads structured spell fields and their selected untrusted HTML through the shared core.
     ///
     /// # Errors
     ///
@@ -275,8 +275,9 @@ pub trait ReadOperations {
         &self,
         session: &Session,
         id: &str,
+        raw: bool,
     ) -> impl std::future::Future<Output = Result<Value, MonsterError>> {
-        monster::show(session, id)
+        monster::show(session, id, raw)
     }
     /// Lists metadata only, preserving the shared catalog failures.
     ///
@@ -926,11 +927,24 @@ fn prepare_html<'a>(
         markdown: arguments
             .get_one::<String>("output")
             .is_some_and(|value| value == "markdown"),
+        raw: resource == Resource::Monster && arguments.get_flag("raw"),
     };
     request.validate().map_err(Failure::Html)?;
     Ok(Box::new(move |session| {
-        let result = execute_read(|| reads.show_html(session, &request), Failure::Html)?;
-        output::selected_html(&options, &result)
+        let mut result = execute_read(|| reads.show_html(session, &request), Failure::Html)?;
+        if resource == Resource::Spell && !arguments.get_flag("include-raw-html") {
+            result
+                .record
+                .as_object_mut()
+                .ok_or(Failure::Spell(SpellError::InvalidResponse))?
+                .remove("raw_html");
+        }
+        let kind = match resource {
+            Resource::Character | Resource::Campaign => output::RecordKind::Opaque,
+            Resource::Spell => output::RecordKind::Spell,
+            _ => output::RecordKind::Other,
+        };
+        output::selected_html(&options, &result, kind)
     }))
 }
 
@@ -986,6 +1000,7 @@ fn prepare_item<'a>(
                 &options,
                 &["id", "name", "page", "source_url", "sources", "raw"],
                 &value,
+                output::RecordKind::Other,
             )
         } else {
             let mut columns = vec![
@@ -1101,6 +1116,7 @@ fn prepare_spell<'a>(
         None
     };
     let mut query = SpellQuery::default();
+    let include_raw_html = slug.is_some() && arguments.get_flag("include-raw-html");
     if let Some(slug) = slug {
         spell::validate_slug(slug).map_err(Failure::Spell)?;
     } else if action == "list" {
@@ -1119,7 +1135,7 @@ fn prepare_spell<'a>(
         return Err(Failure::Usage("Select spell list or show."));
     }
     Ok(Box::new(move |session| {
-        let value = execute_read(
+        let mut value = execute_read(
             || async {
                 if let Some(slug) = slug {
                     reads.show_spell(session, slug).await
@@ -1130,11 +1146,16 @@ fn prepare_spell<'a>(
             Failure::Spell,
         )?;
         if slug.is_some() {
-            output::record(
-                &options,
-                &["id", "slug", "name", "source_url", "raw_html"],
-                &value,
-            )
+            let fields: &[&str] = if include_raw_html {
+                &["id", "slug", "name", "source_url", "raw", "raw_html"]
+            } else {
+                value
+                    .as_object_mut()
+                    .ok_or(Failure::Spell(SpellError::InvalidResponse))?
+                    .remove("raw_html");
+                &["id", "slug", "name", "source_url", "raw"]
+            };
+            output::record(&options, fields, &value, output::RecordKind::Spell)
         } else {
             output::paginated_list(
                 &options,
@@ -1192,7 +1213,7 @@ fn prepare_species<'a>(
                 "base_race_name",
                 "raw",
             ];
-            output::record(&options, &fields, &value)
+            output::record(&options, &fields, &value, output::RecordKind::Other)
         } else {
             let fields = ["id", "name", "source", "source_url", "is_legacy"];
             let rows = value
@@ -1253,6 +1274,7 @@ fn prepare_feat<'a>(
                     "raw",
                 ],
                 &value,
+                output::RecordKind::Other,
             )
         } else {
             let rows = value
@@ -1307,6 +1329,7 @@ fn prepare_background<'a>(
                 &options,
                 &["id", "name", "source_url", "sources", "raw"],
                 &value,
+                output::RecordKind::Other,
             )
         } else {
             let rows = value
@@ -1332,6 +1355,7 @@ fn prepare_monster<'a>(
     let id = (action == "show")
         .then(|| selection(arguments, "id"))
         .transpose()?;
+    let raw = action == "show" && arguments.get_flag("raw");
     let query = if action == "list" {
         monster_query(arguments)?
     } else if let Some(id) = id {
@@ -1344,7 +1368,7 @@ fn prepare_monster<'a>(
         let value = execute_read(
             || async {
                 if let Some(id) = id {
-                    reads.show_monster(session, id).await
+                    reads.show_monster(session, id, raw).await
                 } else {
                     reads.list_monsters(session, &query).await
                 }
@@ -1352,24 +1376,22 @@ fn prepare_monster<'a>(
             Failure::Monster,
         )?;
         if id.is_some() {
-            return output::record(
-                &options,
-                &["id", "name", "source_url", "access_code", "raw"],
-                &value,
-            );
+            let mut fields = vec!["id", "name", "source_url", "access", "access_code", "raw"];
+            if !raw {
+                fields.push("resolved");
+            }
+            return output::record(&options, &fields, &value, output::RecordKind::Other);
+        }
+        const PAGINATION_FIELDS: [&str; 4] = ["skip", "take", "total", "next_skip"];
+        let mut fields = vec!["id", "name", "source_url", "access", "access_code"];
+        if !options.is_table() {
+            fields.extend(PAGINATION_FIELDS);
         }
         output::paginated_list(
             &options,
-            &[
-                "id",
-                "name",
-                "source_url",
-                "access_code",
-                "page",
-                "next_page",
-            ],
+            &fields,
             &value,
-            &["page", "next_page"],
+            &PAGINATION_FIELDS,
             Failure::Monster(MonsterError::InvalidResponse),
         )
     }))
@@ -1378,8 +1400,20 @@ fn prepare_monster<'a>(
 /// Converts parsed flags to the same strict query model used by MCP.
 fn monster_query(arguments: &ArgMatches) -> Result<monster::MonsterQuery, Failure> {
     use monster::query::{BOOL_FILTERS, ID_FILTERS, NUMBER_FILTERS};
-    let mut value = website_query_fields(arguments, &ID_FILTERS);
-    value.insert("page".to_owned(), json!(arguments.get_one::<u32>("page")));
+    let mut value = query_values::<String>(arguments, [("name", "name")]);
+    value.extend(repeated_query_values::<u32>(
+        arguments,
+        ID_FILTERS.iter().map(|(field, flag, _, _)| (*field, *flag)),
+    ));
+    value.extend(query_values::<u32>(
+        arguments,
+        [
+            ("skip", "skip"),
+            ("take", "take"),
+            ("size_min_id", "size-min-id"),
+            ("size_max_id", "size-max-id"),
+        ],
+    ));
     value.extend(query_values::<String>(
         arguments,
         [("cr_min", "cr-min"), ("cr_max", "cr-max")],
@@ -1388,17 +1422,19 @@ fn monster_query(arguments: &ArgMatches) -> Result<monster::MonsterQuery, Failur
         arguments,
         NUMBER_FILTERS
             .iter()
-            .map(|(field, flag, _)| (*field, *flag)),
+            .map(|(field, flag, _, _)| (*field, *flag)),
     ));
     value.extend(query_values::<bool>(
         arguments,
-        BOOL_FILTERS.iter().map(|(field, flag, _)| (*field, *flag)),
+        BOOL_FILTERS
+            .iter()
+            .map(|(field, flag, _, _)| (*field, *flag)),
     ));
     let query: monster::MonsterQuery = serde_json::from_value(Value::Object(value))
         .map_err(|_| Failure::Usage("Invalid monster filters."))?;
     query
         .validate()
-        .map_err(|_| Failure::Usage("Invalid monster filters or page."))?;
+        .map_err(|_| Failure::Usage("Invalid monster filters or pagination."))?;
     Ok(query)
 }
 
@@ -1437,7 +1473,7 @@ fn prepare_class<'a>(
             Failure::Class,
         )?;
         if id.is_some() {
-            output::record(&options, &fields, &value)
+            output::record(&options, &fields, &value, output::RecordKind::Other)
         } else {
             let rows = value
                 .as_array()
@@ -1469,7 +1505,12 @@ fn prepare_character<'a>(
             Ok(Box::new(move |session| {
                 let value = execute_read(|| reads.get_character(session, id), Failure::Character)?;
                 let row = output::character(&value);
-                output::record(&options, &["id", "name", "source_url", "raw"], &row)
+                output::record(
+                    &options,
+                    &["id", "name", "source_url", "raw"],
+                    &row,
+                    output::RecordKind::Opaque,
+                )
             }))
         }
         _ => Err(Failure::Usage("Select a supported character operation.")),
@@ -1509,6 +1550,7 @@ fn prepare_campaign<'a>(
                     &options,
                     &["id", "name", "source_url", "character_ids", "raw"],
                     &row,
+                    output::RecordKind::Opaque,
                 )
             }))
         }

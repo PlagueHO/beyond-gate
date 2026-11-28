@@ -11,7 +11,25 @@ fn request(resource: Resource, id: &str, field: Option<&str>) -> Request {
         page: None,
         class_id: None,
         markdown: false,
+        raw: false,
     }
+}
+
+/// Carries the explicit monster backup through Markdown without fetching lookup data.
+#[tokio::test]
+async fn raw_monster_markdown_skips_lookup_configuration() {
+    use crate::monster::fixture::{self, Scenario};
+    let session = fixture::session(Scenario::ConfigurationDenied).expect("fixture");
+    let mut selected = request(Resource::Monster, "17", None);
+    selected.markdown = true;
+    selected.raw = true;
+    let result = read(&session, &selected).await.expect("raw Markdown");
+    assert_eq!(result.record["raw"]["stats"][0]["statId"], 1);
+    assert!(result.record.get("resolved").is_none());
+    assert_eq!(fixture::routes(&session), ["/v1/Monster/17"]);
+    let mut invalid = request(Resource::Feat, "17", None);
+    invalid.raw = true;
+    assert!(matches!(invalid.validate(), Err(HtmlError::InvalidInput)));
 }
 
 /// Exercises only fixed source paths and canonical bounded array positions.
@@ -264,6 +282,24 @@ async fn feat_page_uses_cookie_only_after_checked_record_resolution() {
         Err(HtmlError::Session(_))
     ));
     assert_eq!(fixture::routes(&session).len(), 3);
+}
+
+/// Keeps structured spell fields and selected HTML inline within one source read.
+#[tokio::test]
+async fn spell_html_preserves_projection_without_another_read() {
+    use crate::spell::fixture::{self, Scenario};
+    let session = fixture::session(Scenario::Normal).expect("fixture");
+    let mut selected = request(Resource::Spell, "900001-invented-spell", Some("source_url"));
+    selected.markdown = true;
+    let result = read(&session, &selected).await.expect("inline spell HTML");
+    let html = result.selected.expect("HTML");
+    assert_eq!(html.raw_html, result.record["raw_html"]);
+    assert_eq!(result.record["raw"]["casting_time"], "1 invented action");
+    assert_eq!(
+        result.record["raw"]["description_html"],
+        "<p>Synthetic <strong>spell</strong> detail.</p>"
+    );
+    assert_eq!(fixture::requested_routes(&session).len(), 1);
 }
 
 /// Keeps class metadata unchanged while excluding subclasses from selected primary HTML.

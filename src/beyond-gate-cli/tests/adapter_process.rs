@@ -148,7 +148,14 @@ impl ReadOperations for Fixtures {
                     id: "hero".into(),
                     name: Some("Invented \u{754c} hero".into()),
                     source_url: Some("https://example.com/hero".into()),
-                    raw: json!({"unknown": {"nested": [1, null, {"original": "\u{754c}"}]}, "level": 3}),
+                    raw: if self.scenario == "html-extensions" {
+                        json!({"future": {
+                            "description_html": "<form>example</form>",
+                            "description": "<form>example</form>"
+                        }})
+                    } else {
+                        json!({"unknown": {"nested": [1, null, {"original": "\u{754c}"}]}, "level": 3})
+                    },
                 },
                 CharacterRecord {
                     id: "unnamed".into(),
@@ -195,7 +202,14 @@ impl ReadOperations for Fixtures {
                 name: None,
                 source_url: None,
                 character_ids: Some(vec!["hero".into(), "hero\\two".into()]),
-                raw: json!({"unknown_campaign": {"items": [true, 2]}}),
+                raw: if self.scenario == "html-extensions" {
+                    json!({"future": {
+                        "description_html": "<form>example</form>",
+                        "description": "<form>example</form>"
+                    }})
+                } else {
+                    json!({"unknown_campaign": {"items": [true, 2]}})
+                },
             }]
         };
         character_campaign::assemble_campaigns([Ok(CampaignPage {
@@ -770,7 +784,37 @@ fn output_failures() {
     );
 }
 
-/// Checks actual core spell envelopes and selected HTML through the CLI process.
+/// Keeps synthetic character and campaign HTML-named extensions inert in CLI output.
+fn html_extension_contracts() {
+    for (resource, id) in [("character", "hero"), ("campaign", "campaign")] {
+        let output = run("html-extensions", &[resource, "show", id]);
+        assert!(output.status.success(), "{resource}: {:?}", output.stderr);
+        assert!(output.stderr.is_empty());
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(text.contains("Description HTML: <form>example</form>\n"));
+        assert!(text.contains("Description: <form>example</form>\n"));
+        let output = run("html-extensions", &[resource, "show", id, "-o", "markdown"]);
+        assert!(output.status.success(), "{resource}: {:?}", output.stderr);
+        assert!(output.stderr.is_empty());
+        let markdown = String::from_utf8_lossy(&output.stdout);
+        assert!(markdown.contains("**Description HTML:** &lt;form&gt;example&lt;/form&gt;\n"));
+        assert!(markdown.contains("**Description:** &lt;form&gt;example&lt;/form&gt;\n"));
+        let value = read_json(&run(
+            "html-extensions",
+            &[resource, "show", id, "-o", "json"],
+        ));
+        assert_eq!(
+            value["raw"]["future"]["description_html"],
+            "<form>example</form>"
+        );
+        assert_eq!(
+            value["raw"]["future"]["description"],
+            "<form>example</form>"
+        );
+    }
+}
+
+/// Checks structured spell fields, readable descriptions, and HTML compatibility through the CLI.
 fn spell_contracts() {
     let value = read_json(&run(
         "spell-next",
@@ -794,6 +838,23 @@ fn spell_contracts() {
         "spell-normal",
         &["spell", "show", "900001-invented-spell", "-o", "json"],
     ));
+    assert_eq!(value["raw"]["casting_time"], "1 invented action");
+    assert_eq!(
+        value["raw"]["description_html"],
+        "<p>Synthetic <strong>spell</strong> detail.</p>"
+    );
+    assert!(value.get("raw_html").is_none());
+    let value = read_json(&run(
+        "spell-normal",
+        &[
+            "spell",
+            "show",
+            "900001-invented-spell",
+            "--include-raw-html",
+            "-o",
+            "json",
+        ],
+    ));
     assert!(
         value["raw_html"]
             .as_str()
@@ -806,6 +867,48 @@ fn spell_contracts() {
             .expect("HTML")
             .contains("Outside")
     );
+    let output = run("spell-normal", &["spell", "show", "900001-invented-spell"]);
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(!text.contains("Raw HTML:"));
+    assert!(!text.contains("Unknown invented element"));
+    for expected in [
+        "Casting time: 1 invented action",
+        "Range area: 30 invented feet",
+        "Available for: Invented Class",
+        "Description HTML:",
+        "Synthetic spell detail.",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
+    assert!(!text.contains("<strong>"));
+    let output = run(
+        "spell-normal",
+        &[
+            "spell",
+            "show",
+            "900001-invented-spell",
+            "--include-raw-html",
+        ],
+    );
+    assert!(output.status.success());
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("Raw HTML: <section"));
+    assert!(text.contains("<p>Synthetic <strong>spell</strong> detail.</p>"));
+    for format in ["table", "tsv"] {
+        let output = run(
+            "spell-normal",
+            &["spell", "show", "900001-invented-spell", "-o", format],
+        );
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        let text = String::from_utf8_lossy(&output.stdout);
+        let header = text.lines().next().expect("headers");
+        assert!(header.contains("raw"));
+        assert!(!header.contains("raw_html"));
+        assert!(text.contains("1 invented action"), "{text}");
+    }
     failure(
         run("spell-denied", &["spell", "list", "-o", "json"]),
         1,
@@ -872,6 +975,8 @@ fn paginated_list_contracts() {
         );
         let pagination_fields: &[&str] = if matches!(resource, "equipment" | "magic-item") {
             &["page", "next_page", "source_count", "source_total"]
+        } else if resource == "monster" {
+            &["skip", "take", "total", "next_skip"]
         } else {
             &["page", "next_page"]
         };
@@ -1102,26 +1207,26 @@ fn readable_output_contracts() {
     }
     let json = read_json(&run(
         "spell-normal",
-        &["spell", "show", "900001-invented-spell", "-o", "json"],
-    ));
-    let output = run(
-        "spell-normal",
         &[
             "spell",
             "show",
             "900001-invented-spell",
+            "--include-raw-html",
             "-o",
-            "html",
-            "--html-field",
-            "source_url",
+            "json",
         ],
-    );
-    assert!(output.status.success());
-    assert!(output.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("{}\n", json["raw_html"].as_str().expect("HTML"))
-    );
+    ));
+    for extra in [vec![], vec!["--html-field", "source_url"]] {
+        let mut command = vec!["spell", "show", "900001-invented-spell", "--output", "html"];
+        command.extend(extra);
+        let output = run("spell-normal", &command);
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("{}\n", json["raw_html"].as_str().expect("HTML"))
+        );
+    }
     for format in ["text", "markdown"] {
         let output = run(
             "spell-normal",
@@ -1129,7 +1234,12 @@ fn readable_output_contracts() {
         );
         let text = String::from_utf8_lossy(&output.stdout);
         assert!(output.status.success(), "{text}");
-        assert!(text.contains("Unknown invented element"));
+        assert_eq!(
+            text.contains("Unknown invented element"),
+            format == "markdown"
+        );
+        assert!(!text.contains("Raw HTML:"));
+        assert!(!text.contains("**Raw HTML:**"));
         assert!(!text.contains("<section"));
         assert!(!text.contains("Outside"));
     }
@@ -1516,6 +1626,7 @@ fn main() {
     import_process::check();
     list_contracts();
     species_contracts();
+    html_extension_contracts();
     spell_contracts();
     feat_contracts();
     equipment_contracts();
