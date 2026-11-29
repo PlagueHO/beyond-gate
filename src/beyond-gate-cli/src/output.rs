@@ -20,7 +20,7 @@ const MAX_RECORD_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) enum RecordKind {
     /// Keeps every character and campaign extension value inert.
     Opaque,
-    /// Converts only the known `raw.description_html` spell field.
+    /// Converts only the known checked HTML `raw.description_html` field.
     Spell,
     /// Preserves existing nested `description` conversion for other resources.
     Other,
@@ -567,12 +567,16 @@ mod tests {
                     &["id", "page"],
                     value,
                     &["page"],
-                    Failure::Item(beyond_gate_core::item_catalog::ItemError::InvalidResponse),
+                    Failure::ItemSearch(
+                        beyond_gate_core::item_search::SearchError::InvalidResponse,
+                    ),
                 )
                 .expect_err("invalid entries");
                 assert!(matches!(
                     error,
-                    Failure::Item(beyond_gate_core::item_catalog::ItemError::InvalidResponse)
+                    Failure::ItemSearch(
+                        beyond_gate_core::item_search::SearchError::InvalidResponse
+                    )
                 ));
             }
         }

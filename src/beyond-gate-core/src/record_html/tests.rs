@@ -58,7 +58,7 @@ fn selectors_reject_arbitrary_paths_and_noncanonical_indices() {
     }
     assert!(matches!(
         request(Resource::Equipment, "7:17", Some("source_url")).validate(),
-        Err(HtmlError::InvalidInput)
+        Err(HtmlError::ItemSearch(SearchError::InvalidInput))
     ));
 }
 
@@ -431,20 +431,21 @@ async fn character_selection_fetches_only_one_nested_source_after_one_record_rea
     );
 }
 
-/// Keeps raw item descriptions inline without fetching their API attribution as HTML.
+/// Uses the checked equipment subtree without an API or second HTML request.
 #[tokio::test]
 async fn item_html_is_inline_and_preserves_original_raw_values() {
     use crate::item_catalog::fixture::{self, Scenario};
-    for (resource, id) in [(Resource::Equipment, "7:17"), (Resource::MagicItem, "7:18")] {
-        let session = fixture::session(Scenario::HtmlInline).expect("fixture");
-        let mut selected = request(resource, id, None);
-        selected.page = Some(1);
-        let value = read(&session, &selected).await.expect("inline HTML");
-        let html = value.selected.expect("HTML");
-        assert_eq!(html.raw_html, value.record["raw"]["description"]);
-        assert!(html.source_url.is_none());
-        assert_eq!(fixture::routes(&session).len(), 2);
-    }
+    let session = fixture::session(Scenario::HtmlInline).expect("fixture");
+    let selected = request(Resource::Equipment, "900001-invented-item", None);
+    let value = read(&session, &selected).await.expect("inline HTML");
+    let html = value.selected.expect("HTML");
+    assert_eq!(html.raw_html, value.record["raw_html"]);
+    assert_eq!(
+        html.source_url,
+        value.record["source_url"].as_str().map(str::to_owned)
+    );
+    assert!(html.raw_html.contains("Complete second paragraph"));
+    assert_eq!(fixture::routes(&session).len(), 1);
 }
 
 /// Rejects active/document content and bounds before serialization; passive header/style remains inert.

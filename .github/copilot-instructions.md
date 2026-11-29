@@ -56,13 +56,12 @@ Mapping remains the default. Carry the option through HTML/Markdown dispatch.
 Browser probes checked selected routes; native
 full filter enforcement, account acceptance, larger batches, and owned/shared behavior
 remain unverified.
-Equipment list/show uses one fresh mixed `v5.1` item page of at most 100 rows.
-Adapter pages are one-based; API `page` is zero-based with fixed `pageSize=100`.
+Core equipment API show uses one fresh mixed `v5.1` item page of at most 100 rows.
+Core pages are one-based; API `page` is zero-based with fixed `pageSize=100`.
 Only explicit raw boolean `magic=false` counts as equipment.
-Magic-item list/show shares this reader and selects only raw `magic=true`.
-Local name/type/rarity/tag/attunement filters apply within one source page.
-They use raw labels, not website option IDs, and preserve mixed counts.
-One malformed magic filter field fails the list, even on an unmatched row.
+Magic-item API show shares this reader and selects only raw `magic=true`.
+The retained core API magic reader supports local raw-label filters.
+CLI/MCP equipment and magic-item lists now use website query filters before pagination.
 Equipment metadata requirements remain unchanged. No API filter contract
 or native owned/shared acceptance is claimed.
 Detail requires full `definitionKey` and explicit source page. Absence is
@@ -70,6 +69,86 @@ page-scoped, not global. All rows validate before selection; raw/source extensio
 survive. No global scan, HTML fallback, access-code inference, or automatic
 continuation is implemented. Browser paging and repeat raw identity were checked.
 Native compatibility and real owned/shared behavior remain unverified.
+Separate equipment/magic-item search reads one identity-bound cookie website
+listing with website option IDs, ranges, and three-state choices. Equipment
+list uses all seven filters; magic-item list uses all Basic and Advanced Filters.
+Core equipment and magic API readers remain unchanged.
+Website list IDs cannot select API show. Lists/search return displayed metadata,
+canonical website identities/links, filters, and explicit page/next_page.
+Magic lists/search also expose passive listing notes as normalized plain text,
+at most 1,024 UTF-8 bytes; absent/blank notes are empty. Duplicate, unsafe, or
+oversized notes fail. Equipment excludes notes.
+No full descriptions, raw API detail, inferred totals, identity mapping, grants, fallback,
+or automatic continuation. Bounds are 100 rows, 1 MiB body/result, 60 seconds.
+Check actual form options and echoes. Type checkbox state is initialized by
+website JavaScript; check nonempty row types without manufacturing an echo.
+Effect subtypes use the listing's declared JSON ID/parent relationships and fixed
+select bindings. Validate the complete table against returned options; reject
+wrong parents, missing/changed bindings, malformed records, and duplicate IDs.
+Do not execute or fetch scripts for searches. Native search acceptance remains unverified.
+CLI/MCP equipment show accepts numeric website IDs or full slugs, not API keys/page.
+Equipment list/search atomically replaces a public last-result ID-to-slug index,
+at most 100 entries and 64 KiB. Store only checked id/slug, never names, content,
+credentials, account IDs, filters, or access status. Report write failures.
+Numeric show requires its exact indexed ID; missing/malformed hints fail.
+Full slugs need no index. Check fresh access and exact canonical identity with
+one cookie detail GET. Hints are not grants. Return id, slug, name, source_url,
+raw.description_html, and optional raw_html default false.
+Use the equipment description subtree, excluding footer/aside UI.
+Reject scripts, active/protected markup, malformed originals, and later repairs.
+No API lookup, generated slug, content cache, fallback, or automatic continuation.
+The 60-second deadline includes hint IO; blocking workers can finish after cancellation.
+Bare numeric and tooltip equipment routes returned 404; bounded API/script research
+did not establish a stateless lookup. It does not prove that no mapping exists.
+Selected Windows in-process CLI Dagger list-to-numeric-show acceptance passed.
+Both calls exited 0 with matching identity/source, complete description presence,
+raw_html absent by default, and empty stderr. Responses stayed in memory.
+Temporary test source was removed. Standalone native account launch, wider
+equipment, live MCP/Linux, and real owned/shared behavior remain unverified.
+The approved native budget is used; further reads need explicit approval.
+CLI/MCP magic-item show uses one canonical cookie HTML detail page, not the API.
+Accept a canonical positive numeric ID or complete lowercase-hyphenated website
+slug before session access.
+Numeric show uses checked fixed-callback JSONP tooltip ID/type/name metadata,
+one page-1 name-filtered listing with partnered content unrestricted, then the
+exact ID's checked canonical detail link. Names are hints, not identity joins.
+Check original tooltip title markup and passive metadata, not unused body styling
+or markup. Reject malformed titles and later repairs; retain body and DOM bounds.
+One fresh session and 60-second deadline cover at most three cookie GETs.
+An absent lookup-page ID fails explicitly; no automatic continuation.
+Tooltip content is incomplete and must not replace the full description.
+Complete slugs keep their single detail GET.
+Compact magic lists expose numeric id; JSON keeps both id and slug. Show returns checked
+id, slug, name, source_url, raw.description_html, and optional raw_html, default false.
+HTML is untrusted data, not upstream raw JSON. Check canonical identity, title,
+one item/detail/description layout, access markers, passive content, and bounds.
+Preserve complete passive unknown markup; exclude comments and surrounding UI.
+Exclude one exact same-item Cobalt registration through the shared spell/item check.
+Do not execute it or infer access. Reject other scripts, active controls/attributes,
+protected or malformed item content explicitly. Ignore only outer HTML errors;
+check original item parsing and reject later page repairs that change the item.
+Only magic detail accepts the exact `No <p> tag to close` tree-builder error
+on a closing `</p>` token. HTML5 inserts an empty paragraph without removing text.
+Other original errors and all tokenizer errors still fail. Equipment and
+tooltip title parsing remain strict.
+No API/configuration read, slug guess, linked-book read, cache,
+fallback, or automatic continuation. One selected Windows full-slug CLI HTML read
+passed native acceptance. A selected numeric Windows CLI read also passed after
+adding the verified application/x-javascript tooltip media type. Keep callback,
+UTF-8, identity, byte, and redirect checks. Further live reads require approval.
+Wider pages, live MCP, and real owned/shared behavior remain unverified.
+Akmon (`1752516`) tooltip styling was rejected as unused content; its checked
+original title now supplies the lookup hint. Updated tooltip/lookup passed,
+but original detail HTML checks failed at item/detail/description boundaries.
+The narrower detail boundary was removed; strict detail validation remains.
+The precise Akmon failure was a stray closing `</p>` inside the selected item,
+with a closed unchanged boundary. The user approved only the empty-paragraph
+repair above. Original detail markup failures retain a fixed redacted diagnostic.
+The separately approved Windows in-process numeric Akmon CLI check passed:
+exit 0, matching identity/source/name, complete description presence, raw_html
+absent by default, and empty stderr. Temporary native code was removed.
+All approved live budgets are used; further live reads require new approval.
+Wider items, live MCP/Linux, and real sharing remain unverified.
 Windows and Linux share BEYOND_GATE_COBALT_SESSION input, hidden CLI --auth-prompt,
 explicit auth import --prompt/--env, and existing session/read operations.
 Prompt input overrides environment input, then saved input. Invalid selected input

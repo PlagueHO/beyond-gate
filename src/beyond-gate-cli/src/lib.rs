@@ -39,7 +39,8 @@ use beyond_gate_core::{
     },
     class_catalog::{self, ClassCatalogError, ClassKind},
     feat::{self, FeatError, FeatQuery},
-    item_catalog::{self, ItemError, ItemKind, ItemQuery, ItemSelection, MagicItemQuery},
+    item_catalog::{self, ItemError, ItemKind, ItemQuery},
+    item_search::{self, EquipmentSearchQuery, MagicItemSearchQuery, SearchError},
     library::{self, LibraryError, LibrarySnapshot},
     monster::{self, MonsterError},
     species::{self, SpeciesError},
@@ -70,6 +71,32 @@ enum SaveInput {
 /// Production uses [`LiveReads`]. Tests supply synthetic core results without
 /// adding account credentials, fixture flags, or environment modes to the CLI.
 pub trait ReadOperations {
+    /// Searches one equipment website page using the shared bounded reader.
+    ///
+    /// # Errors
+    ///
+    /// Preserves typed selector, access, markup, and pagination failures.
+    fn search_equipment<'a>(
+        &self,
+        session: &'a Session,
+        query: &'a EquipmentSearchQuery,
+    ) -> impl std::future::Future<Output = Result<Value, SearchError>> {
+        item_search::equipment(session, query)
+    }
+
+    /// Searches one magic-item website page without API fallback or continuation.
+    ///
+    /// # Errors
+    ///
+    /// Preserves typed source, session, input, and unsupported-filter failures.
+    fn search_magic_items<'a>(
+        &self,
+        session: &'a Session,
+        query: &'a MagicItemSearchQuery,
+    ) -> impl std::future::Future<Output = Result<Value, SearchError>> {
+        item_search::magic_items(session, query)
+    }
+
     /// Validates supplied login/import input and performs its single protected save.
     ///
     /// Tests can inject a loopback service and synthetic store without product
@@ -86,30 +113,17 @@ pub trait ReadOperations {
         establish_session(input, control)
     }
 
-    /// Reads one mixed page with bounded local magic-item filters.
+    /// Reads one canonical magic website detail through the shared cookie reader.
     ///
     /// # Errors
     ///
-    /// Preserves typed filter, page, source, session, and response failures.
-    fn list_magic_items<'a>(
-        &self,
-        session: &'a Session,
-        query: &'a MagicItemQuery,
-    ) -> impl std::future::Future<Output = Result<Value, ItemError>> {
-        item_catalog::list_magic_items(session, query)
-    }
-
-    /// Selects one fresh raw magic definition using the required source page.
-    ///
-    /// # Errors
-    ///
-    /// Preserves page-scoped absence, wrong kind, and typed source failures.
+    /// Preserves input, access, identity, content, and source failures.
     fn show_magic_item<'a>(
         &self,
         session: &'a Session,
-        selection: &'a ItemSelection,
-    ) -> impl std::future::Future<Output = Result<Value, ItemError>> {
-        item_catalog::show_magic_item(session, selection)
+        slug: &'a str,
+    ) -> impl std::future::Future<Output = Result<Value, SearchError>> {
+        item_search::show_magic_item(session, slug)
     }
 
     /// Reads one validated mixed source page through the shared equipment core.
@@ -125,17 +139,17 @@ pub trait ReadOperations {
         item_catalog::list(session, query)
     }
 
-    /// Selects one raw equipment definition using explicit identity and page context.
+    /// Reads checked equipment HTML through a complete slug or last-result public hint.
     ///
     /// # Errors
     ///
-    /// Preserves page-scoped absence, wrong kind, access, and source failures.
+    /// Preserves hint, identity, content, access, and source failures.
     fn show_equipment<'a>(
         &self,
         session: &'a Session,
-        selection: &'a ItemSelection,
-    ) -> impl std::future::Future<Output = Result<Value, ItemError>> {
-        item_catalog::show(session, selection)
+        key: &'a str,
+    ) -> impl std::future::Future<Output = Result<Value, SearchError>> {
+        item_search::show_equipment(session, key)
     }
 
     /// Reads one explicit spell page through the shared core.
@@ -906,18 +920,14 @@ fn prepare_html<'a>(
         resource,
         id: selection(
             arguments,
-            if resource == Resource::Spell {
+            if matches!(resource, Resource::Spell) {
                 "slug"
             } else {
                 "id"
             },
         )?
         .to_owned(),
-        page: if matches!(resource, Resource::Equipment | Resource::MagicItem) {
-            arguments.get_one::<u32>("page").copied()
-        } else {
-            None
-        },
+        page: None,
         class_id: if resource == Resource::Subclass {
             arguments.get_one::<String>("class-id").cloned()
         } else {
@@ -932,7 +942,11 @@ fn prepare_html<'a>(
     request.validate().map_err(Failure::Html)?;
     Ok(Box::new(move |session| {
         let mut result = execute_read(|| reads.show_html(session, &request), Failure::Html)?;
-        if resource == Resource::Spell && !arguments.get_flag("include-raw-html") {
+        if matches!(
+            resource,
+            Resource::Spell | Resource::MagicItem | Resource::Equipment
+        ) && !arguments.get_flag("include-raw-html")
+        {
             result
                 .record
                 .as_object_mut()
@@ -941,7 +955,9 @@ fn prepare_html<'a>(
         }
         let kind = match resource {
             Resource::Character | Resource::Campaign => output::RecordKind::Opaque,
-            Resource::Spell => output::RecordKind::Spell,
+            Resource::Spell | Resource::MagicItem | Resource::Equipment => {
+                output::RecordKind::Spell
+            }
             _ => output::RecordKind::Other,
         };
         output::selected_html(&options, &result, kind)
@@ -956,93 +972,128 @@ fn prepare_item<'a>(
     reads: &'a impl ReadOperations,
     kind: ItemKind,
 ) -> Result<PreparedRead<'a>, Failure> {
-    let page = arguments
-        .get_one::<u32>("page")
-        .copied()
-        .ok_or(Failure::Usage("Select an item source page."))?;
-    let query = ItemQuery { page };
-    query.validate().map_err(Failure::Item)?;
-    let magic_query = if kind == ItemKind::MagicItem && action == "list" {
-        Some(magic_item_query(arguments, page)?)
+    if action == "search" || action == "list" {
+        return prepare_item_search(arguments, options, reads, kind, action == "list");
+    }
+    if action == "show" {
+        let key = selection(arguments, "id")?;
+        item_search::validate_item_key(key).map_err(Failure::ItemSearch)?;
+        let include_raw_html = arguments.get_flag("include-raw-html");
+        return Ok(Box::new(move |session| {
+            let mut value = if kind == ItemKind::MagicItem {
+                execute_read(|| reads.show_magic_item(session, key), Failure::ItemSearch)?
+            } else {
+                execute_read(|| reads.show_equipment(session, key), Failure::ItemSearch)?
+            };
+            let fields: &[&str] = if include_raw_html {
+                &["id", "slug", "name", "source_url", "raw", "raw_html"]
+            } else {
+                value
+                    .as_object_mut()
+                    .ok_or(Failure::ItemSearch(SearchError::InvalidResponse))?
+                    .remove("raw_html");
+                &["id", "slug", "name", "source_url", "raw"]
+            };
+            output::record(&options, fields, &value, output::RecordKind::Spell)
+        }));
+    }
+    Err(Failure::Usage("Select item list, search, or show."))
+}
+
+/// Prepares website selectors before choosing a session and preserves source output.
+fn prepare_item_search<'a>(
+    arguments: &'a ArgMatches,
+    options: ListOptions,
+    reads: &'a impl ReadOperations,
+    kind: ItemKind,
+    compact: bool,
+) -> Result<PreparedRead<'a>, Failure> {
+    use item_search::query::{CHOICES, EFFECT_IDS, EQUIPMENT_IDS, MAGIC_IDS, RANGES};
+    let magic = kind == ItemKind::MagicItem;
+    let mut fields = query_values::<String>(arguments, [("name", "name")]);
+    fields.extend(query_values::<u32>(arguments, [("page", "page")]));
+    let mappings: &[(&str, &str, &str)] = if magic { &MAGIC_IDS } else { &EQUIPMENT_IDS };
+    fields.extend(repeated_query_values::<u32>(
+        arguments,
+        mappings.iter().map(|(field, flag, _)| (*field, *flag)),
+    ));
+    let equipment_query;
+    let magic_query;
+    if magic {
+        fields.extend(query_values::<u32>(
+            arguments,
+            EFFECT_IDS.iter().map(|(f, a, _)| (*f, *a)),
+        ));
+        fields.extend(query_values::<String>(
+            arguments,
+            CHOICES.iter().map(|(f, a, _)| (*f, *a)),
+        ));
+        let query: MagicItemSearchQuery = serde_json::from_value(json!(fields))
+            .map_err(|_| Failure::ItemSearch(SearchError::InvalidInput))?;
+        query.validate().map_err(Failure::ItemSearch)?;
+        magic_query = Some(query);
+        equipment_query = None;
     } else {
-        None
-    };
-    let selected = if action == "show" {
-        let selected = ItemSelection {
-            id: selection(arguments, "id")?.to_owned(),
-            page,
-        };
-        selected.validate().map_err(Failure::Item)?;
-        Some(selected)
-    } else if action == "list" {
-        None
-    } else {
-        return Err(Failure::Usage("Select item list or show."));
-    };
+        fields.extend(query_values::<f64>(
+            arguments,
+            RANGES.iter().map(|(f, a, _)| (*f, *a)),
+        ));
+        let query: EquipmentSearchQuery = serde_json::from_value(json!(fields))
+            .map_err(|_| Failure::ItemSearch(SearchError::InvalidInput))?;
+        query.validate().map_err(Failure::ItemSearch)?;
+        equipment_query = Some(query);
+        magic_query = None;
+    }
     Ok(Box::new(move |session| {
         let value = execute_read(
             || async {
-                if let Some(selection) = &selected {
-                    match kind {
-                        ItemKind::Equipment => reads.show_equipment(session, selection).await,
-                        ItemKind::MagicItem => reads.show_magic_item(session, selection).await,
-                    }
-                } else if let Some(query) = &magic_query {
-                    reads.list_magic_items(session, query).await
+                if let Some(query) = &magic_query {
+                    reads.search_magic_items(session, query).await
+                } else if let Some(query) = &equipment_query {
+                    reads.search_equipment(session, query).await
                 } else {
-                    reads.list_equipment(session, &query).await
+                    Err(SearchError::InvalidInput)
                 }
             },
-            Failure::Item,
+            Failure::ItemSearch,
         )?;
-        if selected.is_some() {
-            output::record(
-                &options,
-                &["id", "name", "page", "source_url", "sources", "raw"],
-                &value,
-                output::RecordKind::Other,
-            )
-        } else {
-            let mut columns = vec![
+        let columns: &[&str] = if compact && magic {
+            &["id", "name", "type", "rarity", "attunement", "notes"]
+        } else if compact {
+            &["id", "name", "cost", "weight"]
+        } else if magic {
+            &[
                 "id",
+                "slug",
                 "name",
-                "filter_type",
-                "cost",
-                "weight",
-                "sources",
+                "type",
+                "rarity",
+                "attunement",
+                "notes",
                 "source_url",
                 "page",
                 "next_page",
-                "source_count",
-                "source_total",
-            ];
-            if kind == ItemKind::MagicItem {
-                columns.extend(["rarity", "tags", "can_attune"]);
-            }
-            output::paginated_list(
-                &options,
-                &columns,
-                &value,
-                &["page", "next_page", "source_count", "source_total"],
-                Failure::Item(ItemError::InvalidResponse),
-            )
-        }
+            ]
+        } else {
+            &[
+                "id",
+                "slug",
+                "name",
+                "cost",
+                "weight",
+                "source_url",
+                "page",
+                "next_page",
+            ]
+        };
+        output::paginated_list(
+            &options,
+            columns,
+            &value,
+            if compact { &[] } else { &["page", "next_page"] },
+            Failure::ItemSearch(SearchError::InvalidResponse),
+        )
     }))
-}
-
-/// Assembles the shared local query from clap values, like other resource queries.
-fn magic_item_query(arguments: &ArgMatches, page: u32) -> Result<MagicItemQuery, Failure> {
-    let mut fields =
-        query_values::<String>(arguments, [("name", "name"), ("attunement", "attunement")]);
-    fields.insert("page".to_owned(), json!(page));
-    fields.extend(repeated_query_values::<String>(
-        arguments,
-        item_catalog::query::LABEL_FILTERS.iter().copied(),
-    ));
-    let query: MagicItemQuery = serde_json::from_value(json!(fields))
-        .map_err(|_| Failure::Item(ItemError::InvalidMagicInput))?;
-    query.validate().map_err(Failure::Item)?;
-    Ok(query)
 }
 
 /// Copies present scalar clap values to the named core query fields.

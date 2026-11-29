@@ -7,6 +7,26 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Magic-item list/search now include displayed notes in CLI table, TSV, and JSON
+  and MCP results. Notes use bounded plain text from the same listing request.
+  Missing or blank notes are empty; duplicate, unsafe, or oversized notes fail.
+  Equipment output and request limits remain unchanged.
+- Aligned CLI/MCP equipment show with website list IDs and complete checked HTML.
+  Show accepts a numeric ID from the last successful equipment list/search or a
+  full slug. List/search replaces a bounded public ID-to-slug hint index and
+  reports write failures. Hints store no content, credentials, account IDs,
+  filters, or access status; they never grant access. Missing/malformed hints
+  fail, while full slugs remain stateless. Every show checks fresh access and
+  canonical identity with one cookie GET. Optional raw HTML and HTML/Markdown
+  use the same checked description subtree. All seven list filters remain.
+  API keys and show page selectors are replaced; core API readers remain unchanged.
+- Separate `equipment search` and `magic-item search` commands and matching
+  MCP tools for bounded website metadata and explicit paging. Equipment uses
+  name, cost/weight ranges, and source options. Magic search accepts the
+  website's sixteen filter groups. Core equipment and magic API readers
+  remain unchanged. Effect subtypes validate against the listing's declared
+  parent relationships and complete options. No full descriptions, API identity mapping,
+  inferred totals, fallback, or automatic continuation is added.
 - Structured spell detail under `raw` in CLI and MCP JSON, extracted from the
   checked HTML page without inferring rules or access codes. Displayed stat
   values stay strings. Optional `raw_html` preserves the selected subtree and
@@ -556,6 +576,41 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Magic-item CLI/MCP show now accepts numeric website IDs or complete slugs and
+  reads checked description HTML instead of an API definition. Numeric IDs use
+  checked tooltip name metadata, one name-filtered lookup page, and only the
+  exact ID's canonical detail link under one identity and deadline.
+  Tooltip content is not returned. Missing lookup-page IDs fail without scanning.
+  API definition keys and page selectors are rejected. MCP `id` retains `slug`
+  as an exclusive input alias. Optional raw HTML defaults to false. Compact magic table/TSV
+  lists expose the numeric ID; JSON keeps both ID and slug.
+  Original item markup stays strict without rejecting errors in surrounding UI.
+  One exact same-item Cobalt registration is excluded through the shared spell/item
+  check without execution; other scripts still fail.
+  Complete passive description markup survives; active, protected, malformed,
+  mismatched, missing, denied, expired, and challenge pages return no detail.
+  Full slugs keep one cookie detail request; numeric IDs use at most three GETs
+  without generated slugs, caching, or API/configuration reads. Equipment show
+  and retained core API magic readers stay unchanged. Native Windows CLI acceptance
+  passed for selected full-slug and numeric-ID reads. Numeric show also has
+  synthetic CLI/MCP coverage. Accept the website's verified application/x-javascript
+  tooltip media type without executing callback text. Wider pages, live MCP,
+  and real sharing remain unverified.
+- `equipment list` and MCP `equipment_list` now send all seven website filters
+  before pagination through the existing equipment search operation.
+  Table/TSV columns are `id`, `name`, `cost`, and `weight`; JSON returns website
+  IDs/slugs, checked links, filters, and explicit paging without mixed API counts.
+  Equipment search remains available. API show is unchanged and cannot use website
+  IDs. No identity mapping, fallback, automatic continuation, or live checks are added.
+- `magic-item list` and MCP `magic_item_list` now send Basic and Advanced Filters
+  to the website before pagination, using the shared search operation.
+  Raw-label type/rarity/tag inputs become website option IDs. List output uses
+  website identities and explicit paging, without mixed API counts.
+  Tables/TSV remain compact. Core API readers stay unchanged.
+- Equipment and magic-item table/TSV lists omit source references, URLs,
+  and repeated page/count metadata. Magic-item table/TSV lists also omit tags.
+  JSON lists and MCP output retain website metadata and explicit paging.
+  Equipment `show` retains its existing API data.
 - Spell CLI and MCP output omit `raw_html` by default. CLI
   `--include-raw-html` and MCP `include_raw_html: true` include the actual
   HTML string. Readable output no longer repeats converted source text under
@@ -668,6 +723,15 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Numeric magic-item show validates the original tooltip title, not unused
+  tooltip description styling. This fixes rejection of Akmon's metadata by
+  the `active_style` check. ID/type/URL, original title, passive title content,
+  body/DOM bounds, exact lookup identity, and final detail checks remain.
+  Original magic-item detail HTML failures now have a specific redacted error.
+  Akmon's remaining error was `No <p> tag to close`. Magic detail now permits
+  only that standard empty-paragraph repair for a closing `</p>`, without
+  removing description text. Other original errors, tokenizer errors, changed
+  boundaries, access failures, and active content still fail.
 - Remove `skip`, `take`, `total`, and `next_skip` columns from monster tables.
   Keep pagination unchanged in JSON and TSV output.
 - Keep locked monsters in metadata-only CLI and MCP lists instead of rejecting

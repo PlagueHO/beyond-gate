@@ -827,11 +827,47 @@ impl Session {
         self.get_cookie_html(client, url).await
     }
 
+    /// Reads checked item controls, canonical detail, or fixed numeric tooltip metadata.
+    pub(crate) async fn get_item_search_html(
+        &self,
+        client: &HttpClient,
+        url: &str,
+    ) -> Result<zeroize::Zeroizing<Vec<u8>>, SessionError> {
+        self.supported()?;
+        let target = client.check_url(url).map_err(SessionError::read)?;
+        let website = target.origin().ascii_serialization() == "https://www.dndbeyond.com";
+        #[cfg(any(test, feature = "session-fixture"))]
+        let website = website
+            || (matches!(&self.backend, Backend::Synthetic(_))
+                && target.scheme() == "http"
+                && matches!(target.host_str(), Some("127.0.0.1" | "[::1]")));
+        if !website
+            || !target.username().is_empty()
+            || target.password().is_some()
+            || !crate::item_search::query::allowed_url(&target)
+            || self.binding.is_none()
+        {
+            return Err(SessionError::new(SessionErrorKind::UnsupportedContract));
+        }
+        self.get_cookie_text(client, url, crate::item_search::query::tooltip_url(&target))
+            .await
+    }
+
     /// Shares cookie/session checks after the caller applies its resource-specific URL guard.
     async fn get_cookie_html(
         &self,
         client: &HttpClient,
         url: &str,
+    ) -> Result<zeroize::Zeroizing<Vec<u8>>, SessionError> {
+        self.get_cookie_text(client, url, false).await
+    }
+
+    /// Reuses one identity-bound cookie and bearer for guarded HTML or JSONP text.
+    async fn get_cookie_text(
+        &self,
+        client: &HttpClient,
+        url: &str,
+        jsonp: bool,
     ) -> Result<zeroize::Zeroizing<Vec<u8>>, SessionError> {
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut state = self.lock(deadline).await?;
@@ -864,7 +900,14 @@ impl Session {
         let read_deadline = deadline.min(bearer.deadline());
         state.cookie = Some(cookie);
         state.bearer = Some(bearer);
-        let result = timeout_at(read_deadline, client.get_html(url, &headers)).await;
+        let result = timeout_at(read_deadline, async {
+            if jsonp {
+                client.get_jsonp(url, &headers).await
+            } else {
+                client.get_html(url, &headers).await
+            }
+        })
+        .await;
         match result {
             Ok(Ok(body))
                 if state

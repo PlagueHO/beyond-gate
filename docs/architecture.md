@@ -36,10 +36,16 @@ Two feat tools provide bounded website metadata and selected raw definitions
 from the checked protected collection. Synthetic sources check collection
 validation, raw preservation, and repeatable parents. Native CLI/MCP acceptance
 remains unverified.
-Equipment and magic-item tools share the core mixed item page reader and explicit boolean
-classification. Detail requires full definition identity plus source-page
-context. No global scan or HTML fallback is added; native acceptance remains
-unverified.
+Equipment show uses the core mixed API item page and explicit boolean classification.
+Magic-item show uses the shared item website cookie reader with a numeric ID or complete slug.
+Numeric IDs use tooltip name metadata as a hint for one website lookup page.
+Only the exact ID's checked link selects canonical detail. The three GETs share
+one identity and deadline. Missing lookup-page IDs fail without continuation.
+It checks canonical identity and passive description HTML, not raw API JSON.
+No generated slug, cache, global scan, or API fallback is added.
+One selected Windows full-slug CLI read passed native acceptance.
+A selected numeric-ID CLI pipeline also passed. Tooltip media is checked separately
+from HTML; fixed callback text is parsed as data without execution.
 The core also exports the
 [shared establishment boundary](browser-handoff.md#shared-core-boundary)
 with a fixed authentication-service origin. Windows CLI completion now calls it
@@ -169,9 +175,11 @@ is data and is not executed or treated as instructions.
 
 The core `item_catalog` module owns one identity-bound mixed item page,
 strict classification, composite identity, attribution checks, and typed
-errors. CLI and MCP delegate to it. The raw boolean `magic` selects equipment
+errors. Equipment show delegates to it; core API magic readers remain available.
+The raw boolean `magic` selects equipment
 or magic-item kind; category, rarity, and character infusion state do not.
-Magic list filters use bounded raw labels and apply locally within one page.
+The retained core magic API reader filters bounded raw labels within one page.
+CLI/MCP equipment and magic lists now use the website search boundary below.
 The query follows other resource patterns: strict serde input, shared
 validation before session access, bounded repeated values, and JSON schemas.
 CLI and MCP do not duplicate matching logic.
@@ -183,7 +191,7 @@ zero-based API `page`, with fixed `pageSize=100`. The core validates exact
 `skip`, `take`, `total`, expected row count, and every raw row before output.
 It never fills filtered pages or follows continuation.
 
-List returns the selected kind's metadata and mixed-source pagination. Show requires
+The retained core API list returns kind metadata and mixed-source pagination. Show requires
 the full `definitionKey` and explicit source page, then returns one unchanged
 raw definition with source extensions. Absence is page-scoped, not global.
 An invalid unselected row fails the page. Unknown access maps are unsupported;
@@ -191,10 +199,65 @@ configuration membership establishes attribution, not permission.
 Bounds and compatibility limits are in the [CLI contract](cli.md#equipment-source-pages-and-raw-detail).
 The book URL guard is unchanged. No HTML route, global traversal, cache,
 arbitrary URL, account write, or new runtime is introduced.
-Magic list entries also expose rarity, tags, and raw attunement metadata.
+Core magic API entries also expose rarity, tags, and raw attunement metadata.
 These fields validate before local filtering. Type, rarity, and tag labels use
 case-insensitive exact matching; name uses a literal substring. A local
-non-match can have continuation. Equipment fields and behavior are unchanged.
+non-match can have continuation. Core API equipment fields and behavior are unchanged.
+
+### Separate item search boundary
+
+The core `item_search` module owns separate equipment and magic website queries.
+It also reads canonical equipment and magic detail through the bounded session scope.
+The complete website key validates before session access. The parser checks
+canonical URL, item identity, title, one description subtree, and passive markup.
+It returns complete description HTML and optional selected raw HTML, not API JSON.
+The existing HTML5 parser checks errors inside the original item boundary.
+Magic detail permits only the standard empty-paragraph repair for a stray
+closing `</p>`. The exact token and parser category must match; tokenizer errors
+and other tree-builder errors still fail. Equipment and tooltip title parsing
+do not gain this exception.
+It also checks that later page repairs do not change that subtree.
+Unrelated UI errors are excluded. One exact same-item Cobalt registration
+is removed through the shared spell/item check, without execution or an access grant.
+Other scripts and active selected markup still fail.
+No API/configuration requests or linked-page reads are made for magic detail.
+CLI search actions and MCP search tools share these models and operations.
+`equipment list` / `equipment_list` and `magic-item list` / `magic_item_list`
+also use their website operations. All seven equipment filters and all magic
+Basic and Advanced Filters become query parameters before website paging,
+not local filters on a mixed API page. Website list IDs cannot select API show.
+Equipment list/search atomically replaces a local public last-result index with
+at most 100 checked IDs and full slugs. It stores no names, content, credentials,
+account IDs, filters, or access status. Write failures fail the operation.
+Numeric equipment show resolves only an exact indexed ID; missing or malformed
+hints fail explicitly. Full slugs need no hints. Both use one fresh session and
+one cookie detail GET, checking canonical identity and access again.
+Equipment's strict subtree is `details-container-content-description`; footer
+and aside UI stay outside it. Selected scripts and active markup fail.
+The 60-second equipment deadline includes bounded blocking hint IO, although an
+already-started filesystem worker can finish after cancellation.
+The index is not an access grant or content cache.
+Equipment list table/TSV columns remain compact: `id`, `name`, `cost`, `weight`.
+Each operation checks one session identity and reads one guarded cookie listing
+page. The new guard permits only fixed `/equipment` and `/magic-items` controls.
+Book, spell, and item API guards remain unchanged. There is no fallback.
+
+The parser validates actual form options, supported echoes, every metadata row,
+canonical website identities, explicit empty markers, and all paging links.
+Type checkboxes are initialized by website JavaScript; only option membership
+and nonempty displayed row types are used as confirmation.
+Effect subtypes use the literal JSON declaration passed to
+`Waterdeep.Subtypes.initialize(subTypeJSON = data)`. The parser checks its fixed
+select bindings and every declared ID/parent against the complete option sets.
+Names in the preload are not used to infer relationships or rules.
+Missing or changed bindings, malformed data, and duplicate IDs fail explicitly.
+No script is executed to manufacture an echo.
+Magic output includes only passive listing notes as plain text, at most 1,024
+UTF-8 bytes with normalized whitespace. Missing or blank notes are empty;
+duplicate, unsafe, or oversized notes fail the page. Equipment excludes notes.
+Output excludes full descriptions, API definition keys, grants, and inferred totals.
+Limits are one page, 100 rows, 1 MiB body/result, and 60 seconds.
+Native listing acceptance remains unverified.
 
 ## Feat read boundary
 

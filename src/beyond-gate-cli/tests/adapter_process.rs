@@ -346,8 +346,14 @@ fn read_json(output: &Output) -> Value {
 }
 
 /// Requires no result bytes on failure and checks that the diagnostic is useful.
+#[track_caller]
 fn failure(output: Output, code: i32, message: &str) {
-    assert_eq!(output.status.code(), Some(code));
+    assert_eq!(
+        output.status.code(),
+        Some(code),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert!(output.stdout.is_empty());
     assert!(
         String::from_utf8_lossy(&output.stderr).contains(message),
@@ -952,13 +958,12 @@ fn feat_contracts() {
     failure(run("feat-normal", &["feat", "show", "999"]), 1, "not found");
 }
 
-/// Keeps pagination in JSON envelopes and copies its selected fields to TSV rows.
+/// Keeps JSON pagination while limiting item tables and TSV to useful item columns.
 fn paginated_list_contracts() {
     for (scenario, resource, empty_scenario) in [
         ("monster-normal", "monster", "monster-empty"),
         ("spell-next", "spell", "spell-empty"),
-        ("equipment-normal", "equipment", "equipment-magic-only"),
-        ("equipment-normal", "magic-item", "equipment-normal"),
+        ("equipment-normal", "equipment", "equipment-empty"),
     ] {
         let json = read_json(&run(scenario, &[resource, "list", "-o", "json"]));
         let output = run(scenario, &[resource, "list", "-o", "tsv"]);
@@ -973,8 +978,29 @@ fn paginated_list_contracts() {
             rows.len(),
             json["entries"].as_array().expect("entries").len()
         );
-        let pagination_fields: &[&str] = if matches!(resource, "equipment" | "magic-item") {
-            &["page", "next_page", "source_count", "source_total"]
+        let pagination_fields: &[&str] = if resource == "equipment" {
+            let expected = vec!["id", "name", "cost", "weight"];
+            assert_eq!(columns, expected);
+            assert!(json["source_url"].is_string());
+            assert!(json["entries"][0]["slug"].is_string());
+            assert!(json["entries"][0].get("filter_type").is_none());
+            assert!(json["pagination"].get("source_count").is_none());
+            assert_eq!(json["pagination"]["next_page"], 2);
+            let output = run(scenario, &[resource, "list"]);
+            assert!(output.status.success());
+            assert!(output.stderr.is_empty());
+            let table = String::from_utf8(output.stdout).expect("table");
+            assert_eq!(
+                table
+                    .lines()
+                    .next()
+                    .expect("headers")
+                    .split_whitespace()
+                    .collect::<Vec<_>>(),
+                expected
+            );
+            assert_eq!(table.lines().count(), rows.len() + 2);
+            &[]
         } else if resource == "monster" {
             &["skip", "take", "total", "next_skip"]
         } else {
@@ -996,9 +1022,6 @@ fn paginated_list_contracts() {
             }
         }
         let mut arguments = vec![resource, "list", "-o", "tsv"];
-        if resource == "magic-item" {
-            arguments.extend(["--type", "missing"]);
-        }
         let output = run(empty_scenario, &arguments);
         assert!(output.status.success());
         assert!(output.stderr.is_empty());
@@ -1011,36 +1034,80 @@ fn paginated_list_contracts() {
     }
 }
 
-/// Checks equipment pages, raw preservation, TSV safety, and page-scoped failures.
+/// Checks copyable equipment IDs, complete HTML, and fresh access without API lookup.
 fn equipment_contracts() {
     let value = read_json(&run(
         "equipment-normal",
         &["equipment", "list", "-o", "json"],
     ));
-    assert_eq!(value["entries"].as_array().expect("entries").len(), 50);
-    assert_eq!(value["pagination"]["source_count"], 100);
+    assert_eq!(value["entries"].as_array().expect("entries").len(), 1);
+    assert_eq!(value["entries"][0]["id"], "900001");
+    assert!(value["pagination"].get("source_count").is_none());
     assert_eq!(value["pagination"]["next_page"], 2);
     let selected = read_json(&run(
-        "equipment-normal",
-        &["equipment", "show", "7:17", "--page", "1", "-o", "json"],
+        "equipment-roundtrip",
+        &["equipment", "show", "900001", "-o", "json"],
     ));
-    assert_eq!(selected["raw"]["future"]["nested"], json!([true, null, 3]));
-    assert_eq!(selected["sources"][0]["future"]["ref"], true);
+    assert_eq!(selected["id"], value["entries"][0]["id"]);
+    assert_eq!(selected["slug"], value["entries"][0]["slug"]);
+    assert_eq!(selected["source_url"], value["entries"][0]["source_url"]);
+    assert!(
+        selected["raw"]["description_html"]
+            .as_str()
+            .expect("complete HTML")
+            .contains("Complete second paragraph")
+    );
+    assert!(selected.get("raw_html").is_none());
+    assert_eq!(
+        selected,
+        read_json(&run(
+            "equipment-normal",
+            &["equipment", "show", "900001-invented-item", "-o", "json"]
+        ))
+    );
+    let raw = read_json(&run(
+        "equipment-normal",
+        &[
+            "equipment",
+            "show",
+            "900001-invented-item",
+            "--include-raw-html",
+            "-o",
+            "json",
+        ],
+    ));
+    assert!(
+        raw["raw_html"]
+            .as_str()
+            .expect("selected subtree")
+            .contains("details-container-content-description")
+    );
+    for format in ["html", "markdown"] {
+        let output = run(
+            "equipment-roundtrip",
+            &["equipment", "show", "900001", "-o", format],
+        );
+        assert!(output.status.success(), "{:?}", output.stderr);
+        assert!(output.stderr.is_empty());
+        let text = String::from_utf8(output.stdout).expect("presentation");
+        assert!(text.contains("Complete second paragraph"));
+        assert!(!text.contains("Outside action"));
+    }
     let empty = read_json(&run(
         "equipment-normal",
         &["equipment", "list", "--page", "3", "-o", "json"],
     ));
     assert_eq!(empty["entries"], json!([]));
     assert_eq!(empty["pagination"]["next_page"], Value::Null);
-    let magic = read_json(&run(
-        "equipment-magic-only",
+    let empty = read_json(&run(
+        "equipment-empty",
         &["equipment", "list", "-o", "json"],
     ));
-    assert_eq!(magic["entries"], json!([]));
-    assert_eq!(magic["pagination"]["next_page"], 2);
+    assert_eq!(empty["entries"], json!([]));
+    assert_eq!(empty["pagination"]["next_page"], Value::Null);
     let output = run(
         "equipment-normal",
-        &["equipment", "show", "7:17", "--page", "1", "-o", "tsv"],
+        &["equipment", "show", "900001-invented-item", "-o", "tsv"],
     );
     assert!(output.status.success());
     let text = String::from_utf8(output.stdout).expect("TSV");
@@ -1052,63 +1119,149 @@ fn equipment_contracts() {
         "access_denied",
     );
     failure(
-        run(
-            "equipment-normal",
-            &["equipment", "show", "7:17", "--page", "2"],
-        ),
+        run("equipment-normal", &["equipment", "show", "900001"]),
         1,
-        "checked source page",
+        "last list/search result",
     );
     failure(
-        run(
-            "equipment-normal",
-            &["equipment", "show", "7:18", "--page", "1"],
-        ),
+        run("equipment-normal", &["equipment", "show", "900002-missing"]),
         1,
-        "not equipment",
+        "record not found",
     );
 }
 
-/// Checks local magic filters, raw output, escaping, and page-scoped failures.
+/// Checks server filtering, compact numeric IDs, and checked website detail.
 fn magic_item_contracts() {
-    let value = read_json(&run(
+    let arguments = [
+        "magic-item",
+        "list",
+        "-o",
+        "json",
+        "--name",
+        "Invented dagger",
+        "--type-id",
+        "9",
+        "--rarity-id",
+        "2",
+        "--tag-id",
+        "7",
+        "--attunement",
+        "yes",
+    ];
+    let value = read_json(&run("equipment-normal", &arguments));
+    let mut search = arguments;
+    search[1] = "search";
+    assert_eq!(value, read_json(&run("equipment-normal", &search)));
+    assert_eq!(value["entries"].as_array().expect("entries").len(), 1);
+    assert_eq!(value["entries"][0]["id"], "900001");
+    assert_eq!(value["entries"][0]["name"], "Invented dagger");
+    assert_eq!(value["entries"][0]["notes"], "Invented bonus & versatile");
+    assert_eq!(value["filters"]["attunement"], "yes");
+    assert!(value["pagination"].get("source_count").is_none());
+    assert_eq!(
+        value["source_url"],
+        concat!(
+            "https://www.dndbeyond.com/magic-items?page=1&filter-search=Invented+dagger",
+            "&filter-type=9&filter-rarity=2&filter-tags=7",
+            "&filter-requires-attunement=t&filter-has-charges=&filter-partnered-content=f"
+        )
+    );
+    let empty = read_json(&run(
+        "equipment-normal",
+        &["magic-item", "list", "-o", "json", "--name", "absent"],
+    ));
+    assert_eq!(empty["entries"], json!([]));
+    assert_eq!(empty["pagination"]["next_page"], Value::Null);
+    for format in ["table", "tsv"] {
+        let output = run("equipment-normal", &["magic-item", "list", "-o", format]);
+        assert!(output.status.success());
+        let text = String::from_utf8(output.stdout).expect("list output");
+        assert_eq!(
+            text.lines()
+                .next()
+                .expect("header")
+                .split_whitespace()
+                .collect::<Vec<_>>(),
+            ["id", "name", "type", "rarity", "attunement", "notes"]
+        );
+        assert!(
+            text.lines()
+                .last()
+                .expect("item row")
+                .contains("Invented bonus & versatile")
+        );
+        assert_eq!(text.lines().count(), if format == "table" { 3 } else { 2 });
+        assert_eq!(
+            text.lines()
+                .last()
+                .expect("item row")
+                .split_whitespace()
+                .next(),
+            value["entries"][0]["id"].as_str()
+        );
+    }
+    let detail = read_json(&run(
+        "equipment-normal",
+        &["magic-item", "show", "900001-invented-dagger", "-o", "json"],
+    ));
+    assert_eq!(detail["slug"], value["entries"][0]["slug"]);
+    let numeric_id = value["entries"][0]["id"]
+        .as_str()
+        .expect("listed numeric ID");
+    let numeric = read_json(&run(
+        "equipment-normal",
+        &["magic-item", "show", numeric_id, "-o", "json"],
+    ));
+    assert_eq!(numeric, detail);
+    assert!(detail.get("raw_html").is_none());
+    assert!(
+        detail["raw"]["description_html"]
+            .as_str()
+            .expect("description")
+            .contains("Complete second paragraph")
+    );
+    let explicit = read_json(&run(
         "equipment-normal",
         &[
             "magic-item",
-            "list",
+            "show",
+            "900001-invented-dagger",
+            "--include-raw-html",
             "-o",
             "json",
-            "--name",
-            "vEnTeD",
-            "--type",
-            "other GEAR",
-            "--rarity",
-            "rArE",
-            "--tag",
-            "UTILITY",
-            "--attunement",
-            "yes",
         ],
     ));
-    assert_eq!(value["entries"].as_array().expect("entries").len(), 17);
-    assert_eq!(value["entries"][0]["id"], "7:18");
-    assert_eq!(value["filters"]["attunement"], "yes");
-    assert_eq!(value["pagination"]["source_count"], 100);
-    let empty = read_json(&run(
-        "equipment-normal",
-        &["magic-item", "list", "-o", "json", "--type", "missing"],
-    ));
-    assert_eq!(empty["entries"], json!([]));
-    assert_eq!(empty["pagination"]["next_page"], 2);
-    let detail = read_json(&run(
-        "equipment-normal",
-        &["magic-item", "show", "7:18", "--page", "1", "-o", "json"],
-    ));
-    assert_eq!(detail["raw"]["magic"], true);
-    assert_eq!(detail["raw"]["future"]["nested"], json!([true, null, 3]));
+    assert!(
+        explicit["raw_html"]
+            .as_str()
+            .expect("HTML")
+            .contains("invented-note")
+    );
+    for format in ["html", "markdown"] {
+        let output = run(
+            "equipment-normal",
+            &["magic-item", "show", "900001-invented-dagger", "-o", format],
+        );
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(text.contains("Complete second paragraph"));
+        assert!(text.contains("Passive extension"));
+        assert!(!text.contains("Outside UI"));
+        assert!(!text.contains("excluded comment"));
+        if format == "html" {
+            assert_eq!(
+                text,
+                format!("{}\n", explicit["raw_html"].as_str().expect("HTML"))
+            );
+        }
+    }
     for action in [
         vec!["magic-item", "list", "-o", "tsv"],
-        vec!["magic-item", "show", "7:18", "--page", "1", "-o", "tsv"],
+        vec!["magic-item", "show", "900001-invented-dagger", "-o", "tsv"],
     ] {
         let output = run("equipment-normal", &action);
         assert!(output.status.success());
@@ -1117,10 +1270,10 @@ fn magic_item_contracts() {
     failure(
         run(
             "equipment-normal",
-            &["magic-item", "show", "7:17", "--page", "1"],
+            &["magic-item", "show", "900002-missing"],
         ),
         1,
-        "not a magic item",
+        "not found",
     );
     failure(
         run("equipment-denied", &["magic-item", "list", "-o", "json"]),
@@ -1145,8 +1298,13 @@ fn readable_output_contracts() {
         ("monster-normal", "monster", "17", &[]),
         ("background-normal", "background", "17", &[]),
         ("feat-normal", "feat", "18", &[]),
-        ("equipment-normal", "equipment", "7:17", &["--page", "1"]),
-        ("equipment-normal", "magic-item", "7:18", &["--page", "1"]),
+        ("equipment-normal", "equipment", "900001-invented-item", &[]),
+        (
+            "equipment-normal",
+            "magic-item",
+            "900001-invented-dagger",
+            &[],
+        ),
         ("spell-normal", "spell", "900001-invented-spell", &[]),
     ];
     for (scenario, resource, id, extra) in resources {
@@ -1171,7 +1329,7 @@ fn readable_output_contracts() {
 
         let mut show = vec![*resource, "show", *id];
         show.extend_from_slice(extra);
-        let record_id = if *resource == "spell" {
+        let record_id = if matches!(*resource, "spell" | "magic-item" | "equipment") {
             id.split_once('-').expect("spell key").0
         } else {
             id
@@ -1328,16 +1486,16 @@ fn linked_html_contracts() {
         (
             "equipment-html",
             "equipment",
-            "7:17",
-            vec!["--page", "1"],
-            "Synthetic",
+            "900001-invented-item",
+            vec![],
+            "Complete second paragraph",
             "Unrelated",
         ),
         (
             "equipment-html",
             "magic-item",
-            "7:18",
-            vec!["--page", "1"],
+            "900001-invented-dagger",
+            vec![],
             "Synthetic",
             "Unrelated",
         ),
@@ -1360,28 +1518,24 @@ fn linked_html_contracts() {
             assert!(!content.contains(excluded), "{resource}: {content}");
         }
     }
-    for resource in ["equipment", "magic-item"] {
-        let id = if resource == "equipment" {
-            "7:17"
-        } else {
-            "7:18"
-        };
-        let output = run("equipment-html", &[resource, "show", id, "--page", "1"]);
-        assert!(output.status.success());
-        let text = String::from_utf8_lossy(&output.stdout);
-        assert!(text.contains("Invented item feature"));
-        assert!(!text.contains("<strong"));
-        let json = read_json(&run(
-            "equipment-html",
-            &[resource, "show", id, "--page", "1", "-o", "json"],
-        ));
-        assert!(
-            json["raw"]["description"]
-                .as_str()
-                .expect("raw description")
-                .contains("<strong>")
-        );
-    }
+    let output = run(
+        "equipment-html",
+        &["equipment", "show", "900001-invented-item"],
+    );
+    assert!(output.status.success());
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("Complete second paragraph"));
+    assert!(!text.contains("<strong"));
+    let json = read_json(&run(
+        "equipment-html",
+        &["equipment", "show", "900001-invented-item", "-o", "json"],
+    ));
+    assert!(
+        json["raw"]["description_html"]
+            .as_str()
+            .expect("raw description")
+            .contains("Complete second paragraph")
+    );
     for format in ["html", "markdown"] {
         failure(
             run("character-html", &["character", "show", "42", "-o", format]),
@@ -1563,21 +1717,53 @@ fn main() {
         if let Some(name) = scenario.strip_prefix("equipment-") {
             use beyond_gate_core::item_catalog::fixture::{self, Scenario};
             let source = match name {
-                "normal" => Scenario::Normal,
+                "normal" | "roundtrip" => Scenario::Normal,
                 "html" => Scenario::HtmlInline,
                 "magic-only" => Scenario::MagicOnly,
+                "empty" => Scenario::Empty,
+                "rejected" => Scenario::Rejected,
+                "expired" => Scenario::Expired,
+                "bad-filter" => Scenario::BadFilterMetadata,
+                "malformed" => Scenario::Malformed,
+                "incomplete" => Scenario::Incomplete,
+                "duplicate" => Scenario::Duplicate,
+                "unsupported" => Scenario::Unsupported,
+                "oversized" => Scenario::Oversized,
+                "detail-identity" => Scenario::DetailIdentity,
+                "detail-challenge" => Scenario::DetailChallenge,
+                "detail-unsafe" => Scenario::DetailUnsafe,
+                "detail-layout" => Scenario::DetailLayout,
+                "detail-result-oversized" => Scenario::DetailResultOversized,
                 "denied" => Scenario::Denied,
                 _ => panic!("unknown synthetic equipment source"),
             };
             let session = fixture::session(source).expect("invented item service");
-            std::process::exit(beyond_gate_cli::run_with_session_input(
+            if name == "roundtrip" {
+                let mut listed = Vec::new();
+                let mut errors = Vec::new();
+                let code = beyond_gate_cli::run_with_session_input(
+                    ["beyond-gate", "equipment", "list", "-o", "json"],
+                    &beyond_gate_cli::LiveReads,
+                    &session,
+                    &mut io::empty(),
+                    &mut listed,
+                    &mut errors,
+                );
+                assert_eq!(code, 0, "synthetic list-to-show setup failed");
+                assert!(errors.is_empty());
+                let listed: Value = serde_json::from_slice(&listed).expect("listed identities");
+                assert_eq!(listed["entries"][0]["id"], "900001");
+            }
+            let code = beyond_gate_cli::run_with_session_input(
                 cli_arguments,
                 &beyond_gate_cli::LiveReads,
                 &session,
                 &mut io::empty(),
                 &mut io::stdout().lock(),
                 &mut io::stderr().lock(),
-            ));
+            );
+            drop(session);
+            std::process::exit(code);
         }
         if let Some(name) = scenario.strip_prefix("feat-") {
             use beyond_gate_core::feat::fixture::{self, Scenario};
@@ -1631,9 +1817,261 @@ fn main() {
     feat_contracts();
     equipment_contracts();
     magic_item_contracts();
+    item_search_contracts();
     paginated_list_contracts();
     readable_output_contracts();
     linked_html_contracts();
     section_contracts();
     output_failures();
+}
+
+/// Checks all website list filters and retained searches through the parser and core.
+fn item_search_contracts() {
+    let equipment = [
+        "equipment",
+        "list",
+        "--name",
+        "Invented dagger",
+        "--cost-min",
+        "2",
+        "--cost-max",
+        "2",
+        "--weight-min",
+        "2",
+        "--weight-max",
+        "2",
+        "--source-id",
+        "44",
+        "--source-category-id",
+        "1",
+        "-o",
+        "json",
+    ];
+    let value = read_json(&run("equipment-normal", &equipment));
+    assert_eq!(value["entries"][0]["cost"], "2 GP");
+    assert_eq!(value["entries"][0]["name"], "Invented dagger");
+    assert_eq!(
+        value["filters"],
+        json!({"name":"Invented dagger","cost_min":2.0,"cost_max":2.0,"weight_min":2.0,"weight_max":2.0,"source_ids":[44],"source_category_ids":[1]})
+    );
+    let mut search = equipment;
+    search[1] = "search";
+    assert_eq!(value, read_json(&run("equipment-normal", &search)));
+    let query: std::collections::BTreeSet<_> = value["source_url"]
+        .as_str()
+        .expect("website URL")
+        .split_once('?')
+        .expect("query")
+        .1
+        .split('&')
+        .collect();
+    assert_eq!(
+        query,
+        [
+            "page=1",
+            "filter-search=Invented+dagger",
+            "filter-cost-min=2",
+            "filter-cost-max=2",
+            "filter-weight-min=2",
+            "filter-weight-max=2",
+            "filter-source=44",
+            "filter-source-category=1"
+        ]
+        .into_iter()
+        .collect()
+    );
+    assert_eq!(value["pagination"]["next_page"], 2);
+    assert!(value.to_string().find("Excluded").is_none());
+    let magic = [
+        "magic-item",
+        "list",
+        "--name",
+        "Invented dagger",
+        "--type-id",
+        "9",
+        "--rarity-id",
+        "2",
+        "--rarity-id",
+        "3",
+        "--tag-id",
+        "7",
+        "--magic-bonus",
+        "1",
+        "--effect-type-id",
+        "1",
+        "--effect-subtype-id",
+        "312",
+        "--weapon-subtype-id",
+        "9",
+        "--armor-subtype-id",
+        "1",
+        "--condition-id",
+        "1",
+        "--attached-spell-id",
+        "2618844",
+        "--source-id",
+        "44",
+        "--source-category-id",
+        "1",
+        "--attunement",
+        "yes",
+        "--charges",
+        "yes",
+        "--partnered-content",
+        "any",
+        "-o",
+        "json",
+    ];
+    let value = read_json(&run("equipment-normal", &magic));
+    assert_eq!(value["entries"][0]["type"], "Weapon");
+    assert_eq!(
+        value["filters"],
+        json!({
+            "name": "Invented dagger",
+            "type_ids": [9],
+            "rarity_ids": [2, 3],
+            "tag_ids": [7],
+            "magic_bonuses": [1],
+            "effect_type_id": 1,
+            "effect_subtype_id": 312,
+            "weapon_subtype_ids": [9],
+            "armor_subtype_ids": [1],
+            "condition_ids": [1],
+            "attached_spell_ids": [2618844],
+            "source_ids": [44],
+            "source_category_ids": [1],
+            "attunement": "yes",
+            "charges": "yes",
+            "partnered_content": "any"
+        })
+    );
+    let query: std::collections::BTreeSet<_> = value["source_url"]
+        .as_str()
+        .expect("website URL")
+        .split_once('?')
+        .expect("website query")
+        .1
+        .split('&')
+        .collect();
+    assert_eq!(
+        query,
+        [
+            "page=1",
+            "filter-search=Invented+dagger",
+            "filter-type=9",
+            "filter-rarity=2",
+            "filter-rarity=3",
+            "filter-tags=7",
+            "filter-magic-bonus=1",
+            "filter-effect-type=1",
+            "filter-effect-subtype=312",
+            "filter-weapon-subtypes=9",
+            "filter-armor-subtypes=1",
+            "filter-conditions=1",
+            "filter-attached-spells=2618844",
+            "filter-source=44",
+            "filter-source-category=1",
+            "filter-requires-attunement=t",
+            "filter-has-charges=t",
+            "filter-partnered-content=",
+        ]
+        .into_iter()
+        .collect()
+    );
+    for resource in ["equipment", "magic-item"] {
+        let listed = read_json(&run(
+            "equipment-normal",
+            &[resource, "list", "--page", "2", "-o", "json"],
+        ));
+        assert_eq!(listed["entries"][0]["id"], "900002");
+        assert_eq!(listed["pagination"]["page"], 2);
+        assert_eq!(listed["pagination"]["next_page"], Value::Null);
+        let invalid = vec![resource, "show", "900002"];
+        if resource == "equipment" {
+            failure(
+                run("equipment-normal", &invalid),
+                1,
+                "last list/search result",
+            );
+        } else {
+            failure(
+                run("equipment-normal", &invalid),
+                1,
+                "ID not found on the lookup page",
+            );
+        }
+        let empty = read_json(&run("equipment-empty", &[resource, "search", "-o", "json"]));
+        assert_eq!(empty["entries"], json!([]));
+        assert!(empty["filters"].is_object());
+        let next = read_json(&run(
+            "equipment-normal",
+            &[resource, "search", "--page", "2", "-o", "json"],
+        ));
+        assert_eq!(next["entries"][0]["id"], "900002");
+        let tsv = run("equipment-normal", &[resource, "search", "-o", "tsv"]);
+        assert!(tsv.status.success());
+        assert_eq!(
+            String::from_utf8(tsv.stdout).expect("TSV").lines().count(),
+            2
+        );
+        for scenario in [
+            "denied",
+            "rejected",
+            "expired",
+            "malformed",
+            "incomplete",
+            "duplicate",
+            "unsupported",
+            "oversized",
+        ] {
+            for action in ["list", "search"] {
+                let output = run(
+                    &format!("equipment-{scenario}"),
+                    &[resource, action, "-o", "json"],
+                );
+                assert_eq!(output.status.code(), Some(1), "{scenario}");
+                assert!(output.stdout.is_empty(), "{scenario}");
+                assert!(!output.stderr.is_empty(), "{scenario}");
+            }
+        }
+    }
+    failure(
+        run(
+            "equipment-normal",
+            &["equipment", "search", "--cost-min", "3", "--cost-max", "2"],
+        ),
+        2,
+        "invalid item search input",
+    );
+    failure(
+        run(
+            "equipment-normal",
+            &["magic-item", "search", "--effect-subtype-id", "312"],
+        ),
+        2,
+        "invalid item search input",
+    );
+    failure(
+        run(
+            "equipment-normal",
+            &[
+                "magic-item",
+                "search",
+                "--effect-type-id",
+                "1",
+                "--effect-subtype-id",
+                "51",
+            ],
+        ),
+        2,
+        "invalid item search input",
+    );
+    failure(
+        run(
+            "equipment-bad-filter",
+            &["equipment", "search", "--source-id", "44"],
+        ),
+        1,
+        "incomplete",
+    );
 }

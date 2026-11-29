@@ -276,6 +276,63 @@ async fn html_reads_use_one_attempt_and_strict_media_encoding_and_byte_bounds() 
     }
 }
 
+/// Checks bounded JSONP media without widening HTML reads or executing callback text.
+#[tokio::test]
+async fn jsonp_text_keeps_cookie_media_and_single_attempt_bounds() {
+    let cookie = SessionHeaders::cookie("CobaltSession", "invented-cookie").expect("cookie");
+    for media in [
+        "application/x-javascript",
+        "application/javascript",
+        "text/javascript",
+        "application/json",
+    ] {
+        let mock = Mock::start(vec![
+            Reply::new(200, b"callback({})")
+                .headers(&format!("Content-Type: {media}; charset=utf-8\r\n")),
+        ])
+        .await;
+        assert_eq!(
+            &*mock
+                .client(policy())
+                .get_jsonp(&format!("{}/tooltip", mock.origin), &cookie)
+                .await
+                .expect("JSONP"),
+            b"callback({})"
+        );
+        let requests = mock.observations.requests.lock().expect("observations");
+        let request = requests[0].0.to_ascii_lowercase();
+        assert!(request.contains("\r\ncookie: cobaltsession=invented-cookie\r\n"));
+        assert!(!request.contains("\r\nauthorization:"));
+        assert!(
+            request.contains(
+                "\r\naccept: application/x-javascript, application/javascript, text/javascript, application/json\r\n"
+            )
+        );
+    }
+    for reply in [
+        Reply::new(200, b"callback({})"),
+        Reply::new(200, b"callback({})").headers("Content-Type: text/html\r\n"),
+        Reply::new(200, b"callback({})").headers("Content-Type: text/plain\r\n"),
+        Reply::new(200, b"callback({})")
+            .headers("Content-Type: application/javascript\r\nContent-Type: application/json\r\n"),
+        Reply::new(200, b"callback({})")
+            .headers("Content-Type: application/javascript; charset=iso-8859-1\r\n"),
+        Reply::new(200, b"\xff").headers("Content-Type: application/javascript\r\n"),
+        Reply::new(200, &[b'x'; 129]).headers("Content-Type: application/javascript\r\n"),
+        Reply::new(206, b"callback({})").headers("Content-Type: application/javascript\r\n"),
+        Reply::new(307, b"private").headers("Location: https://foreign.invalid/private\r\n"),
+    ] {
+        let mock = Mock::start(vec![reply]).await;
+        let error = mock
+            .client(policy())
+            .get_jsonp(&format!("{}/tooltip", mock.origin), &cookie)
+            .await
+            .expect_err("rejected");
+        assert_eq!(error.attempts(), 1);
+        assert_eq!(mock.count(), 1);
+    }
+}
+
 /// Checks typed output, ignored unknown fields, and sensitive headers on the wire.
 #[tokio::test]
 async fn reads_typed_json_with_scoped_session_headers() {

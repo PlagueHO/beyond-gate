@@ -66,6 +66,53 @@ feature-build scope. Do not repeat native-store access without separate approval
 
 ## Equipment and magic-item synthetic checks
 
+Magic website detail tests use invented pages through the same cookie transport.
+They check copyable numeric list IDs and full slugs, complete passive descriptions, CLI/MCP parity,
+raw HTML default/explicit output, HTML/Markdown, and old selector rejection before
+storage. Canonical mismatch, malformed layout, active content, denial, expiry,
+404, challenges, body/result bounds, and deadlines return no detail.
+The safe route log requires one detail GET for full slugs, or exactly three
+cookie GETs for numeric metadata, one lookup page, and canonical detail.
+Wrong tooltip IDs/types/callbacks, malformed or active titles, oversized names,
+same-name rows, missing lookup-page IDs, and no continuation have synthetic checks.
+Unused tooltip styling and body repairs do not gate title metadata. Original
+title errors, active title styles/attributes, identity-tag errors, and tooltip
+body bounds remain checked. Numeric process fixtures include unused body styling.
+Neither path adds API/configuration or linked-book reads.
+Core equipment and magic API tests remain separate from adapter HTML show.
+Equipment fixtures check complete statistics/description HTML, strict original
+markup, canonical identity, denied/expired access, and unchanged body limits.
+Hint checks cover last-result replacement, empty results, full-index validation,
+missing IDs, poisoned data, bounded files, and explicit write errors.
+CLI list-to-numeric-show and MCP equipment_list-to-equipment_show use actual
+adapter operations and synthetic hint files, never native cache or credentials.
+HTML/Markdown, optional raw HTML, input aliases, obsolete page/API keys, error
+parity, and cancellation have process checks.
+The separately approved Windows in-process CLI equipment check passed for six
+name-filtered rows and Dagger ID `3` list-to-numeric-show. Both calls exited 0
+with empty stderr; only identity/source and description/raw-option checks were
+reported. It used one shared asynchronous deadline and production reads.
+Temporary native test source was removed. Standalone native account launch,
+live equipment MCP/Linux, wider pages, and real owned/shared behavior remain
+unverified. No further live request is authorized by that used budget.
+Native acceptance passed for one selected Windows full-slug CLI read.
+A selected numeric Windows CLI read also passed after the checked tooltip media
+type was added. Only identity and description-presence metadata were reported.
+Broader items and live MCP remain unverified; further live checks need approval.
+Separately approved Akmon diagnostics verified the tooltip title fix and
+exact-ID lookup, but the numeric CLI check failed. Original detail validation
+still failed at all tested boundaries. The narrower boundary was removed;
+the original boundary remains. A later precise diagnostic identified only
+`No <p> tag to close` on a closing `</p>`, with a closed unchanged item subtree.
+The user approved only this HTML5 empty-paragraph repair. Synthetic process
+fixtures now include it; focused tests preserve text and reject malformed end-tag
+attributes, other closing-tag errors, changed boundaries, and equipment repairs.
+The separately approved Windows in-process `magic-item show 1752516 --output json`
+then passed with exit 0, matching identity/source/name, complete description
+presence, default raw_html absence, and empty stderr. Responses stayed in memory.
+Temporary native code was removed without snapshots. All live budgets are used;
+further live reads need new approval. Wider items and live MCP remain unverified.
+
 The package verifier includes `equipment_list`, `equipment_show`,
 `magic_item_list`, and `magic_item_show` in its
 exact MCP inventory. It checks unknown-field rejection through the packaged
@@ -95,13 +142,13 @@ The safe route log checks exactly one configuration GET and one item GET.
 Magic tests also check case-insensitive local label/name matching, OR within
 arrays, AND across filters, attunement defaults, malformed filter metadata,
 strict null/duplicate input, UTF-8 limits, and empty matches with continuation.
-Equipment output and validation remain unchanged. Magic requests use exactly
+Core API equipment output and validation remain unchanged. Magic API requests use exactly
 the same URL and request count regardless of local filters.
 
 The [CLI process tests](../src/beyond-gate-cli/tests/adapter_process.rs) and
 [MCP process tests](../src/beyond-gate-mcp/tests/session_process.rs) run the
 real adapters against these compiled fixtures. They compare JSON and error
-semantics, require show page context, reject invalid input before credentials,
+semantics, reject obsolete show page context and invalid input before credentials,
 check safe TSV output, and check cancellation without a successful response.
 There is no fixture selector in product invocations.
 
@@ -113,6 +160,32 @@ pwsh -NoProfile -File .\scripts\cargo.ps1 test -p beyond-gate-mcp --test cli --t
 These offline tests do not prove native account compatibility or real
 owned/shared access. Browser evidence is [separate](api-survey.md#equipment-and-magic-item-research).
 See the [source contract](api-catalog.md#equipment-and-magic-item-contract-status).
+
+### Separate website item search checks
+
+The nearby `item_search` tests use invented forms and listing rows.
+The existing item fixture serves website routes only with cookies and without
+bearer headers. API routes retain their original header requirements.
+Safe route logs check one listing request with exact selectors, no configuration
+read, no API fallback, and no automatic continuation.
+CLI/MCP equipment list checks cover all seven filters, list/search parity,
+explicit paging, compact table/TSV output, and website-ID rejection by API show.
+Equipment show retains the API raw-preservation and page-scoped error checks.
+
+Cases cover strict null/unknown/duplicate input, numeric bounds, website
+defaults, every supported filter key, option membership, ignored echoes,
+type-checkbox behavior, declared subtype membership and malformed preloads,
+empty results, pagination, malformed rows, duplicate identities, challenges,
+denial, expiry, and row/body limits. Session guard cases reject selected detail
+and other resources. CLI/MCP process checks exercise the shared reader and
+compare JSON, errors, paging, and TSV output.
+Magic list checks forward name and Advanced Filters to the website query,
+preserve compact table/TSV columns, compare list/search JSON, and retain API show.
+These synthetic checks do not verify native accounts or every live filter.
+
+```powershell
+pwsh -NoProfile -File .\scripts\cargo.ps1 test -p beyond-gate-core --lib item_search --locked
+```
 
 ## Feat synthetic checks
 

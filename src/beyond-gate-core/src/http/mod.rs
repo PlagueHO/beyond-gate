@@ -370,13 +370,32 @@ impl HttpClient {
         url: &str,
         session: &SessionHeaders,
     ) -> Result<Zeroizing<Vec<u8>>, HttpError> {
+        self.get_text(url, session, TextMedia::Html).await
+    }
+
+    /// Reads bounded JSONP as UTF-8 data, without executing scripts or following redirects.
+    pub(crate) async fn get_jsonp(
+        &self,
+        url: &str,
+        session: &SessionHeaders,
+    ) -> Result<Zeroizing<Vec<u8>>, HttpError> {
+        self.get_text(url, session, TextMedia::Jsonp).await
+    }
+
+    /// Shares single-attempt limits while retaining separate HTML and JSONP media checks.
+    async fn get_text(
+        &self,
+        url: &str,
+        session: &SessionHeaders,
+        media: TextMedia,
+    ) -> Result<Zeroizing<Vec<u8>>, HttpError> {
         let deadline = Instant::now() + self.policy.total;
         let url = self.check_url(url)?;
         let _permit = timeout_at(deadline, self.permits.acquire())
             .await
             .map_err(HttpError::deadline)?
             .map_err(|_| HttpError::new(ErrorKind::ClientSetup))?;
-        let result = timeout_at(deadline, self.body(&url, Some(session), true))
+        let result = timeout_at(deadline, self.body(&url, Some(session), Some(media)))
             .await
             .map_err(HttpError::deadline)
             .and_then(|result| result);
@@ -411,7 +430,7 @@ impl HttpClient {
         url: &Url,
         session: Option<&SessionHeaders>,
     ) -> Result<(T, usize), HttpError> {
-        let body = self.body(url, session, false).await?;
+        let body = self.body(url, session, None).await?;
         serde_json::from_slice(&body)
             .map(|value| (value, body.len()))
             .map_err(HttpError::json)
@@ -422,17 +441,19 @@ impl HttpClient {
         &self,
         url: &Url,
         session: Option<&SessionHeaders>,
-        html: bool,
+        media: Option<TextMedia>,
     ) -> Result<Zeroizing<Vec<u8>>, HttpError> {
         let mut request = self
             .client
             .get(url.clone())
             .header(
                 ACCEPT,
-                if html {
-                    "text/html"
-                } else {
-                    "application/json"
+                match media {
+                    Some(TextMedia::Html) => "text/html",
+                    Some(TextMedia::Jsonp) => {
+                        "application/x-javascript, application/javascript, text/javascript, application/json"
+                    }
+                    None => "application/json",
                 },
             )
             .header(ACCEPT_ENCODING, "identity");
@@ -441,8 +462,8 @@ impl HttpClient {
         }
         let mut response = request.send().await.map_err(HttpError::transport)?;
         check_status(&response)?;
-        if html {
-            check_html(&response)?;
+        if let Some(media) = media {
+            check_text(&response, media)?;
         }
         if response
             .headers()
@@ -465,15 +486,24 @@ impl HttpClient {
             }
             body.extend_from_slice(&chunk);
         }
-        if html && std::str::from_utf8(&body).is_err() {
+        if media.is_some() && std::str::from_utf8(&body).is_err() {
             return Err(HttpError::new(ErrorKind::MalformedResponse));
         }
         Ok(body)
     }
 }
 
-/// Requires exactly HTTP 200 and one HTML media type with no conflicting charset.
-fn check_html(response: &Response) -> Result<(), HttpError> {
+/// Selects the fixed text contracts without changing ordinary JSON reads.
+#[derive(Clone, Copy)]
+enum TextMedia {
+    /// Existing HTML-only website reads.
+    Html,
+    /// JSONP envelopes parsed as data by their resource reader.
+    Jsonp,
+}
+
+/// Requires HTTP 200 and one permitted media type with no conflicting charset.
+fn check_text(response: &Response, media: TextMedia) -> Result<(), HttpError> {
     let invalid = || HttpError::new(ErrorKind::MalformedResponse);
     if response.status() != reqwest::StatusCode::OK {
         return Err(invalid());
@@ -484,10 +514,20 @@ fn check_html(response: &Response) -> Result<(), HttpError> {
         return Err(invalid());
     }
     let mut parts = value.to_str().map_err(|_| invalid())?.split(';');
-    if !parts
-        .next()
-        .is_some_and(|media| media.trim().eq_ignore_ascii_case("text/html"))
-    {
+    let permitted: &[&str] = match media {
+        TextMedia::Html => &["text/html"],
+        TextMedia::Jsonp => &[
+            "application/x-javascript",
+            "application/javascript",
+            "text/javascript",
+            "application/json",
+        ],
+    };
+    if !parts.next().is_some_and(|value| {
+        permitted
+            .iter()
+            .any(|kind| value.trim().eq_ignore_ascii_case(kind))
+    }) {
         return Err(invalid());
     }
     let mut charset = false;

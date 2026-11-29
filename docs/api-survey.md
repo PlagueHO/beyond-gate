@@ -63,6 +63,65 @@ The user performed login. No native credential access, live CLI/MCP test,
 account write, or bulk catalog traversal ran. No credentials, account snapshots,
 or proprietary rules text were retained.
 
+### Separate website search research
+
+The user approved bounded browser-only research for
+[#127](https://github.com/PlagueHO/beyond-gate/issues/127).
+Two additional mixed API pages exposed cost, weight, base item, rarity,
+attunement, modifiers, and sources. No sampled row exposed explicit spells,
+conditions, charges, or partnered-content fields. This sample does not prove
+global absence. Website controls therefore have no complete verified mapping
+to raw API filters or definition keys.
+
+The separate website scope used twelve listing attempts, two public script
+reads, and four dependent-subtype changes. Empty equipment and magic results
+had listing-local markers and no next link. Equipment cost/weight min=max 2
+returned six displayed rows at 2 GP/2 lbs. Category-filtered equipment and
+charges-filtered magic pages had explicit filter-preserving continuation;
+separately selected second pages had different displayed identities.
+One selected attached-spell option returned an echoed selection and empty
+result, not a positive spell match.
+
+Equipment rows are `li` wrappers around `.list-row-equipment`.
+Magic rows are direct `div.info` children, not `li.info`.
+The first-party script initializes type checkbox state from URL parameters
+after load. Raw checked attributes are not a server echo.
+Effect subtypes came from preloaded data: Bonus included Magic=312, Damage
+included Fire=51, and Immunity included Exhaustion=197 and Critical Hits=221.
+The first research pass did not retain the exact preload format.
+
+Additional approved research used four bounded listing GETs and one
+credential-free public script GET. The first two listing bodies were 863,495
+and 868,451 bytes; two later reads were 863,495 bytes each. The script was
+134,636 bytes. Raw HTML contained 1,800 flat subtype options, not parent groups.
+An echoed Bonus/Magic pair alone did not establish its relationship.
+
+Read-only inspection of the loaded public `Waterdeep.Subtypes` module identified
+its `type`, `id`, and `name` fields. The final listing read captured literal
+`var data = [[...]]` JSON and
+`Waterdeep.Subtypes.initialize(subTypeJSON = data)`. The declared array had
+1,799 records with unique IDs. Every ID and parent matched returned option
+values; the wrappers were `data-select="types"` and `data-select="subtypes"`.
+Recorded pairs were Bonus=1/Magic=312, Damage=2/Fire=51, and
+Immunity=6/Exhaustion=197 or Critical Hits=221.
+The combined positive-ID/nonempty-name check did not pass; the parser therefore
+validates used integer IDs against actual options and does not use preload names.
+No additional effect-panel changes were used. Temporary bodies and filter data
+were cleared. No source snapshots were saved.
+
+A compound all-filter request did not verify full enforcement: requested tag 8
+was absent from the returned options, and type checkbox state required client
+JavaScript. All bounded listing GET bodies were below 1 MiB.
+The request budget is exhausted. No native credential access, live CLI/MCP
+acceptance, selected detail, account writes, or source snapshots were added.
+Use the [separate search contract](cli.md#item-website-searches); retain its
+unsupported-filter and live acceptance limits.
+CLI `equipment list` and MCP `equipment_list` now reuse this equipment website
+operation with all seven filters before pagination. Search remains available.
+API show remains unchanged. Website list IDs cannot select API show; no mapping,
+fallback, or automatic continuation is added. This migration uses offline checks
+and adds no live evidence.
+
 ### Magic-item local filter research
 
 The user separately approved browser-only research for
@@ -98,12 +157,181 @@ The credential-free public character script returned 5,800,062 bytes.
 It sends `page`/`pageSize` and filters inventory locally by names, types,
 rarities, tags, magic state, and source preferences. No server-side API
 filter contract was verified. Its full-catalog loop/cache is not adopted.
+
+A later approved server-filter check read the same public client twice,
+5,800,062 bytes each. Its item route factory accepts request configuration,
+but the inspected declarations did not establish a name-filter parameter.
+The user's example `filter-search=dagger` belongs to the `/magic-items`
+website route, not the character item API.
+
+One browser-managed exchange and two bearer-only item GETs checked that
+specific parameter on API page 0 with `sharingSetting=2&pageSize=100`:
+
+| API query | Rows | Names containing dagger | Mixed total | Bytes |
+|-----------|-----:|------------------------:|------------:|------:|
+| Baseline | 100 | 1 | 2,800 | 250,442 |
+| Baseline plus `filter-search=dagger` | 100 | 1 | 2,800 | 250,442 |
+
+Both responses had exactly the same ordered definition keys. The tested API
+parameter did not filter this page. This does not prove that every possible
+API filter is unsupported; no usable server-side API filter contract was found.
+Do not add the website parameter to production API requests as a working filter.
+Using the verified website source instead changes identities and output;
+website IDs still cannot select API `show`. CLI/MCP magic show now uses the
+separate website detail contract below. Equipment adapters also use checked
+website detail with explicitly approved public hints; core API readers stay unchanged.
+The approved request budget is used. No selected detail, native credential
+access, account write, live CLI/MCP test, or source snapshot was added.
+Transient browser response and authentication variables were cleared.
 The credential-free website `waterdeep` script returned 134,636 bytes and
 confirmed website magic-bonus controls. Public script reads had an 8 MiB
 research ceiling; item and configuration reads had a 1 MiB ceiling.
 These ceilings do not raise production limits.
 
-The website GET form exposed all 17 controls below. All select options were
+### Equipment website detail and numeric hint research
+
+Separately approved native metadata reads checked equipment ID `3`, full slug
+`3-dagger`, and its canonical equipment detail link. Bare `/equipment/3` and
+the fixed-callback `/equipment/3/tooltip` route each returned 404 in separate
+bounded attempts. The selected listing link declared no tooltip attribute.
+The first checked mixed API page contained 21 equipment rows but no Dagger
+ID/name. No additional API page was read.
+
+The selected detail contained one identity-bound equipment `details-container`,
+one `details-container-content`, and one
+`details-container-content-description`. Its description contained no scripts.
+Footer and aside nodes were surrounding UI, not selected content.
+Two declared first-party scripts were read as data, never executed.
+Bounded literal inspection found generic tooltip references but established no
+numeric equipment request. No speculative route was fetched.
+These observations do not prove that no first-party mapping exists.
+
+The user approved an equipment-only public last-result ID-to-slug index.
+At most 100 checked identities from list/search replace the previous entries.
+Numeric show uses a hint only to select the canonical detail link, then checks
+fresh access and exact identity. Full slugs remain stateless.
+No names, descriptions, credentials, account IDs, filters, or access status are
+stored. Missing or malformed hints and write failures are explicit errors.
+There is no generated slug, name join, API scan, or automatic continuation.
+The standalone native sequence did not start because the command tool rejected
+the variable PID used by its total-deadline guard. No request was made.
+The user then approved an in-process CLI check with the same budget and an
+asynchronous shared deadline, without process termination.
+That selected Windows check passed in 6.22 seconds: one name-filtered equipment
+list returned six rows including Dagger ID `3`; numeric show returned matching
+`3-dagger`, its canonical URL, complete checked description presence, and no
+optional raw_html. Both CLI calls exited 0 with empty stderr.
+Only metadata/checks were emitted. Responses stayed in memory and only approved
+public hints were saved. Temporary acceptance source was removed.
+The two-auth-POST/two-cookie-GET budget is used; no retry or further read is
+authorized. This verifies the CLI implementation, not standalone account launch,
+wider equipment, live MCP/Linux, or real owned/shared behavior.
+
+### Magic-item website detail research
+
+The user approved a switch from API magic show to canonical website detail.
+Two script-free anonymous GETs returned 404 for `/magic-items/253604` and
+303 for the complete supplied route. The redirect was not followed.
+Separately approved browser navigation loaded the matching canonical page at
+`https://www.dndbeyond.com/magic-items/253604-bracer-of-flying-daggers`.
+It contained one `.item-details` with matching `253604-bracer-of-flying-daggers-details`
+identity, one `h1.page-title`, one `.more-info`, one `.detail-content`,
+and one `.more-info-content`. The detail container was not a `section`.
+The description had two paragraphs and no script, iframe, form, input, or button.
+Browser controls were elsewhere; this is not evidence of raw server markup.
+A separately approved logged-in numeric route returned Not found with no
+item or description containers. Do not guess slugs or fetch numeric routes.
+No real description or source snapshot was retained. The research budget is
+used, and the disposable tab is closed. Native authenticated HTML acceptance
+and complete page coverage remain unverified. The local implementation uses
+synthetic pages only and does not authorize further live reads.
+
+A later approved native diagnostic used one token exchange and one canonical
+Bracer cookie GET. It failed at the whole-document HTML error guard, with
+50 parse errors, one canonical link, one item container, one page title,
+and one script inside the detail container. A separate approved browser cookie
+GET found the same expected identity and layout; its description contained no script.
+No description or real response snapshot was returned or saved.
+The reader now checks original item tokens and rejects later page repairs that
+change the item. It excludes only one exact same-item Cobalt registration,
+using the existing spell bookkeeping check. Synthetic regressions cover outer
+repairs, malformed item markup, and changed or active scripts.
+Subsequent approved native acceptance used one token POST and one canonical Bracer
+cookie GET. The CLI exited 0. ID `253604`, the full slug, and the canonical
+source URL matched. Original item markup had no checked parse error.
+One detail script matched the exact same-item registration. The description
+was present and default JSON omitted `raw_html`. Only metadata was shown;
+no credentials, description, or real snapshot were saved.
+The permitted second attempt was not needed and was not made.
+Temporary diagnostics were removed. This verifies one selected Windows CLI read,
+not live MCP, broader pages, numeric-only lookup, complete filters, or real sharing.
+
+Later bounded browser research checked numeric resolution without a guessed slug.
+`/magic-items/253604-item` returned HTTP 404; that alias was rejected.
+The fixed `/magic-items/253604/tooltip` callback returned checked magic-item
+ID/type and a displayed title. Its JSONP permits one optional final semicolon
+and is parsed as data, never executed. A memory-only comparison found one
+tooltip paragraph versus two canonical description paragraphs. The tooltip
+did not contain the complete description; it cannot replace full detail.
+Temporary browser data was deleted, without saving content or account snapshots.
+
+The user selected a stateless bounded lookup: validate the tooltip's ID/type/URL
+and title, use the title as a name-filter hint on page 1, then select only the
+exact requested numeric ID's checked canonical link. Partnered content is
+unrestricted for this lookup. Missing lookup-page IDs fail without continuation.
+The three cookie GETs share one fresh session identity and 60-second deadline.
+No generated slug, name-based identity join, cache, API scan, or tooltip-content
+substitution is implemented. Full-slug show keeps its one canonical detail GET.
+The approved native numeric attempt for `253604` exited 1 during a session-backed
+read and emitted no result. The recorded category did not identify the request
+stage, so its cause is not established. It does not verify native numeric show.
+The request budget is used; no retry was made. The shared reader now reports
+tooltip and lookup transport stages explicitly while preserving typed causes.
+
+A new, separately approved browser metadata GET returned HTTP 200, media type
+`application/x-javascript`, 1,783 decoded bytes, the expected ID/type, and one
+displayed title. The JSONP transport now permits that observed media type;
+HTML-only reads, fixed callback, UTF-8, byte, redirect, and deadline checks remain.
+The following approved native `magic-item show 253604 --output json` exited 0.
+The ID, full Bracer slug, and canonical source URL matched. The complete checked
+description was present, default `raw_html` was absent, and stderr was empty.
+Only metadata was reported; no description, credentials, or real snapshot was saved.
+This verifies one selected Windows numeric-ID pipeline, not broader items,
+live MCP, native Linux, or real ownership/sharing. Both new request budgets are used.
+
+Later separately approved Akmon (`1752516`) checks found that unused tooltip
+body styling failed the `active_style` check. Its original title was valid
+passive metadata. Numeric lookup now checks that title without using the
+incomplete tooltip description. The updated tooltip and exact-ID lookup passed.
+The canonical detail had matching identity and layout, no observed access-denial
+marker, and no rejected passive selected content, but original HTML validation
+still failed. Tests with item, detail, and description boundaries all failed
+that check; they did not identify the precise original token or repair.
+The unproven narrower detail boundary was removed. Strict detail checks remain.
+Akmon numeric CLI acceptance failed; complete Akmon output is not verified.
+Only fixed checks were reported. No content or account snapshots were saved.
+All Akmon live budgets are used; no further read or retry is authorized.
+
+A later, separately approved precise diagnostic identified the original Akmon
+failure: `No <p> tag to close` on a closing `</p>` inside the selected item.
+The original boundary was closed, its snapshot was present, and the subtree
+was unchanged after parsing. No other selected parser error was reported.
+This is the standard [HTML5 paragraph repair](https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody):
+insert an empty paragraph and close it. The user approved only this exception.
+The exact token and static parser category must match. Tokenizer errors,
+other original errors, changed subtrees, active content, and access failures
+remain rejected. Equipment and tooltip-title parsing remain strict.
+
+The unused verification operation from that approval then ran the shipped CLI
+parser, production reader, and JSON presentation in one Windows process.
+`magic-item show 1752516 --output json` exited 0 with matching ID/name/source,
+complete description presence, default raw_html absence, and empty stderr.
+Only fixed metadata was reported; responses stayed in memory.
+Temporary native sources were removed. This verifies selected Akmon numeric
+CLI behavior, not wider items, live MCP/Linux, or real sharing.
+Both operations in the new budget are used; further live reads need approval.
+
+The website GET form exposed all 16 filter groups below. All select options were
 checked for counts, duplicate values, and empty labels. Website option IDs
 are not established item API filters.
 
@@ -116,7 +344,7 @@ are not established item API filters.
 | `filter-tags` | 77 multi-select options |
 | `filter-magic-bonus` | Checkboxes 1, 2, 3 |
 | `filter-effect-type` | Blank plus 39 types |
-| `filter-effect-subtype` | Blank initially; dependent behavior unverified |
+| `filter-effect-subtype` | Dependent; raw HTML contains 1,800 flat options |
 | `filter-weapon-subtypes` | 230 multi-select options |
 | `filter-armor-subtypes` | 31 multi-select options |
 | `filter-conditions` | 15 multi-select options |
@@ -139,11 +367,12 @@ A batch of four website GET attempts timed out during browser evaluation.
 Their statuses and results were not recovered. They do not establish filter
 behavior. The direct navigation checks above are separate evidence.
 
-The user selected local name, type, rarity, tag, and attunement filters for
+At that earlier stage, the user selected local name, type, rarity, tag, and attunement filters for
 one source page. Matching is case-insensitive, with a literal name substring,
 exact labels, OR within repeated values, and AND across filters.
-Attunement defaults to any. See the
-[implemented contract](cli.md#magic-item-local-filters-and-raw-detail).
+Attunement defaults to any. The later approved CLI/MCP list now uses website
+query filters instead; the core local reader is retained.
+See the [current contract](cli.md#magic-item-server-filters-and-website-detail).
 Native CLI/MCP and real owned/shared acceptance remain unverified.
 
 Research used all 8 website operations, 3 public reads, 3 item GETs, and

@@ -263,33 +263,37 @@ Do not enter your password, cookies, or tokens in command arguments or chat."#,
                 )),
         )
         .subcommand(
-            protected_resource("equipment", "List equipment or show an item from a chosen D&D Beyond page")
-                .subcommand(protected_action_with_details(
-                    list_options(Command::new("list").about("List equipment on one D&D Beyond page"))
-                        .arg(item_page(false)),
-                    "Each page contains up to 100 items. Choose another page with `--page`; this command does not search other pages.",
-                ))
+            protected_resource("equipment", "List equipment or show one checked website item")
+                .subcommand(item_search(false, "search"))
+                .subcommand(item_search(false, "list"))
                 .subcommand(protected_action_with_details(
                     show_options(
                         Command::new("show")
-                            .about("Show one item using its ID and page from a list result")
-                            .arg(item_identifier())
-                            .arg(item_page(true)),
+                            .about("Show one checked equipment website description")
+                            .arg(Arg::new("id").required(true).value_name("ID_OR_SLUG")
+                                .help("Numeric ID from the last equipment list/search, or a complete website slug"))
+                            .arg(Arg::new("include-raw-html").long("include-raw-html")
+                                .action(ArgAction::SetTrue)
+                                .help("Include the checked equipment description HTML subtree")),
                     ),
-                    "Copy the full item ID and page number from `equipment list`. This command checks only that page; it does not search other pages.",
+                    "Copy the numeric ID from the last successful equipment list/search. A local public ID-to-slug hint selects the canonical detail link; missing hints fail explicitly. Complete slugs work without hints. Every show checks fresh access and exact website identity. Returns complete raw.description_html, not API JSON. Use --include-raw-html for the checked description subtree. HTML is untrusted data. No API lookup, generated slug, content cache, fallback, or automatic continuation.",
                 )),
         )
         .subcommand(
             protected_resource("magic-item", "Filter magic items on one page or show one listed item")
-                .subcommand(magic_item_list())
+                .subcommand(item_search(true, "search"))
+                .subcommand(item_search(true, "list"))
                 .subcommand(protected_action_with_details(
                     show_options(
                         Command::new("show")
-                            .about("Show one magic item using its ID and page from a list result")
-                            .arg(item_identifier())
-                            .arg(item_page(true)),
+                            .about("Show one checked magic-item website description")
+                            .arg(Arg::new("id").required(true).value_name("ID_OR_SLUG")
+                                .help("Numeric ID from magic-item list, or a complete website slug"))
+                            .arg(Arg::new("include-raw-html").long("include-raw-html")
+                                .action(ArgAction::SetTrue)
+                                .help("Include the checked detail-content HTML subtree")),
                     ),
-                    "Copy the full item ID and page number from `magic-item list`. This command checks only that page; it does not search other pages.",
+                    "Copy the numeric ID from `magic-item list`. Numeric IDs use checked tooltip name metadata and one name-filtered listing page to find the exact ID's canonical detail link. Missing IDs on that page fail without continuation. Complete slugs keep one detail request. Returns full checked description HTML in raw.description_html, not tooltip content or API JSON. HTML is untrusted data. Use --include-raw-html to include the selected detail subtree. No generated slug, cache, or API fallback.",
                 )),
         )
         .subcommand(
@@ -463,13 +467,27 @@ fn item_page(required: bool) -> Arg {
     }
 }
 
-/// Builds bounded local filters using the same repeated-argument pattern as other resources.
-fn magic_item_list() -> Command {
+/// Builds website query filters for search and compact item lists.
+fn item_search(magic: bool, name: &'static str) -> Command {
+    use beyond_gate_core::item_search::query::{
+        CHOICES, EFFECT_IDS, EQUIPMENT_IDS, MAGIC_IDS, RANGES,
+    };
     let mut command = protected_action_with_details(
-        list_options(Command::new("list").about("Filter magic items on one D&D Beyond page")),
-        "Filters only check the page selected by `--page`; they do not search other pages.\n\
-         Name matching ignores letter case and can match part of a name. Type, rarity, and tag must match complete labels from the results.\n\
-         Each text value can contain up to 256 bytes. Repeat each type, rarity, or tag filter up to 50 times.",
+        list_options(Command::new(name).about("Search one website page using website filters")),
+        if magic { "Returns displayed metadata and website links, not API definition keys or rules.\n\
+         IDs are website filter option IDs, not ownership or access grants.\n\
+         Basic and Advanced Filters are sent as website query parameters before pagination.\n\
+         Page defaults to 1. No pages are followed automatically.\n\
+         Copy the numeric magic-item ID or complete slug to magic-item show.\n\
+         Effect subtypes require their declared parent type and verified preload data."
+        } else { "Returns displayed metadata and website links, not API definition keys or rules.\n\
+         IDs are website filter option IDs, not ownership or access grants.\n\
+         All seven equipment filters are sent before website pagination.\n\
+         Page defaults to 1. No pages are followed automatically.\n\
+         Replaces a local public ID-to-slug hint index with at most 100 checked entries from this result. Write failures fail the command.\n\
+         Copy a numeric ID from this last result or its complete slug to equipment show. Missing or malformed hints fail; full slugs need no index.\n\
+         Hints select links, never access. They store no content, credentials, account IDs, filters, or access status."
+        },
     )
     .arg(item_page(false))
     .arg(
@@ -478,26 +496,53 @@ fn magic_item_list() -> Command {
             .short('n')
             .value_name("NAME")
             .value_parser(ValueParser::new(valid_item_filter))
-            .help("Match part of an item name on this page; letter case does not matter; max 256 bytes"),
-    )
-    .arg(
-        Arg::new("attunement")
-            .long("attunement")
-            .value_name("VALUE")
-            .default_value("any")
-            .value_parser(["yes", "no", "any"])
-            .help("Choose items that require attunement: yes, no, or any (default)"),
+            .help("Website name filter; max 256 UTF-8 bytes"),
     );
-    for (field, flag) in beyond_gate_core::item_catalog::query::LABEL_FILTERS {
-        let label = match field {
-            "types" => "item type",
-            "rarities" => "rarity",
-            "tags" => "tag",
-            _ => "label",
-        };
-        command = command.arg(Arg::new(flag).long(flag).value_name("LABEL")
-            .value_parser(ValueParser::new(valid_item_filter)).action(ArgAction::Append)
-            .help(format!("Match an exact {label} label; letter case does not matter. Repeat to choose more than one.")));
+    let mappings: &[(&str, &str, &str)] = if magic { &MAGIC_IDS } else { &EQUIPMENT_IDS };
+    for (_, flag, _) in mappings {
+        command = command.arg(
+            Arg::new(*flag)
+                .long(*flag)
+                .value_name("ID")
+                .action(ArgAction::Append)
+                .value_parser(clap::value_parser!(u32).range(1..))
+                .help("Positive website option ID; repeat up to 50 distinct values"),
+        );
+    }
+    if magic {
+        for (_, flag, _) in EFFECT_IDS {
+            command = command.arg(Arg::new(flag).long(flag).value_name("ID")
+                .value_parser(clap::value_parser!(u32).range(1..))
+                .help("Website effect option ID; a subtype requires its type and verified preload data"));
+        }
+        for (_, flag, _) in CHOICES {
+            command = command.arg(
+                Arg::new(flag)
+                    .long(flag)
+                    .value_name("VALUE")
+                    .value_parser(["yes", "no", "any"])
+                    .default_value(if flag == "partnered-content" {
+                        "no"
+                    } else {
+                        "any"
+                    })
+                    .help("Website restriction: yes, no, or any"),
+            );
+        }
+    } else {
+        for (_, flag, _) in RANGES {
+            command = command.arg(
+                Arg::new(flag)
+                    .long(flag)
+                    .value_name("NUMBER")
+                    .value_parser(clap::value_parser!(f64))
+                    .help(if flag.starts_with("cost") {
+                        "Nonnegative inclusive cost bound in GP"
+                    } else {
+                        "Nonnegative inclusive weight bound in lbs"
+                    }),
+            );
+        }
     }
     command
 }
@@ -509,13 +554,6 @@ fn valid_item_filter(value: &str) -> Result<String, &'static str> {
     } else {
         Err("Use nonempty unpadded text without controls, at most 256 UTF-8 bytes")
     }
-}
-
-/// Rejects incomplete or noncanonical composite item identities before session access.
-fn valid_item_id(value: &str) -> Result<String, &'static str> {
-    beyond_gate_core::item_catalog::validate_id(value)
-        .map(|()| value.to_owned())
-        .map_err(|_| "ID must be a canonical positive entityTypeId:id definitionKey")
 }
 
 /// Builds feat flags from the shared website controls without adding API filters.
@@ -1050,15 +1088,6 @@ fn identifier(name: &'static str) -> Arg {
             _ => "ID shown by the matching list command",
         })
         .value_parser(ValueParser::new(valid_identifier))
-}
-
-/// Builds the full item identity required with an explicit mixed source page.
-fn item_identifier() -> Arg {
-    Arg::new("id")
-        .required(true)
-        .value_name("ITEM_ID")
-        .value_parser(ValueParser::new(valid_item_id))
-        .help("Full item ID shown by the matching list; keep both parts separated by a colon")
 }
 
 /// Rejects empty, padded, or control-bearing identifiers before any operation.

@@ -246,10 +246,12 @@ fn stdio_protocol_handles_discovery_and_strict_input() {
             "class_list",
             "class_show",
             "equipment_list",
+            "equipment_search",
             "equipment_show",
             "feat_list",
             "feat_show",
             "magic_item_list",
+            "magic_item_search",
             "magic_item_show",
             "monster_list",
             "monster_show",
@@ -260,7 +262,13 @@ fn stdio_protocol_handles_discovery_and_strict_input() {
         ]
     );
     for tool in tools {
-        assert_eq!(tool["annotations"]["readOnlyHint"], true);
+        assert_eq!(
+            tool["annotations"]["readOnlyHint"],
+            !matches!(
+                tool["name"].as_str(),
+                Some("equipment_list" | "equipment_search")
+            )
+        );
         assert_eq!(tool["annotations"]["destructiveHint"], false);
         assert_eq!(tool["annotations"]["openWorldHint"], true);
         assert_eq!(

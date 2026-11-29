@@ -296,6 +296,7 @@ dependencies = [
  "apple-native-keyring-store",
  "base64",
  "getrandom 0.4.3",
+ "html5ever",
  "httpdate",
  "interprocess",
  "keyring-core",

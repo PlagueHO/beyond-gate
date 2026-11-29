@@ -916,14 +916,33 @@ fn background_help_completions_and_invalid_usage() {
     }
 }
 
-/// Checks equipment's explicit source context, completions, and pre-session rejection.
+/// Checks equipment website list help, API source context, and pre-session rejection.
 #[test]
 fn equipment_help_completions_and_invalid_usage() {
     for action in ["list", "show"] {
         let output = run(&["equipment", action, "--help"]);
         assert!(output.status.success());
         assert!(output.stderr.is_empty());
-        assert!(String::from_utf8_lossy(&output.stdout).contains("Page number"));
+        let help = String::from_utf8_lossy(&output.stdout);
+        if action == "list" {
+            assert!(help.contains("--page"));
+            for flag in [
+                "--name",
+                "--cost-min",
+                "--cost-max",
+                "--weight-min",
+                "--weight-max",
+                "--source-id",
+                "--source-category-id",
+            ] {
+                assert!(help.contains(flag), "{flag}");
+            }
+            assert!(help.contains("public ID-to-slug"));
+        } else {
+            assert!(!help.contains("--page"));
+            assert!(help.contains("--include-raw-html"));
+            assert!(help.contains("ID_OR_SLUG"));
+        }
     }
     for args in [
         vec!["equipment"],
@@ -932,7 +951,8 @@ fn equipment_help_completions_and_invalid_usage() {
         vec!["equipment", "show", "7:017", "--page", "1"],
         vec!["equipment", "show", "7:17", "--page", "0"],
         vec!["equipment", "list", "--page", "1000001"],
-        vec!["equipment", "list", "--name", "invented"],
+        vec!["equipment", "list", "--source-id", "0"],
+        vec!["equipment", "list", "--cost-min", "3", "--cost-max", "2"],
         vec!["equipment", "list", "--skip", "0"],
         vec!["equipment", "list", "--take", "1"],
         vec!["equipment", "list", "--page-size", "1"],
@@ -950,7 +970,7 @@ fn equipment_help_completions_and_invalid_usage() {
     }
 }
 
-/// Checks magic-item help, completions, and strict local selectors before session access.
+/// Checks website list help, completions, and strict selectors before session access.
 #[test]
 fn magic_item_help_completions_and_invalid_usage() {
     for action in ["list", "show"] {
@@ -958,15 +978,29 @@ fn magic_item_help_completions_and_invalid_usage() {
         assert!(output.status.success());
         assert!(output.stderr.is_empty());
         let help = String::from_utf8_lossy(&output.stdout);
-        assert!(help.contains("Page number"));
         if action == "list" {
-            assert!(help.contains("Match an exact item type label"));
-            assert!(help.contains("do not search other pages"));
+            assert!(help.contains("Page number"));
+            assert!(help.contains("Advanced Filters"));
+            assert!(help.contains("--attached-spell-id"));
+            assert!(help.contains("magic-item show"));
+        } else {
+            assert!(help.contains("<ID_OR_SLUG>"));
+            assert!(help.contains("--include-raw-html"));
+            assert!(!help.contains("--page"));
         }
     }
     for args in [
         vec!["magic-item"],
         vec!["magic-item", "show", "7:18"],
+        vec!["magic-item", "show", "0900001"],
+        vec![
+            "magic-item",
+            "show",
+            "900001-invented-dagger",
+            "--page",
+            "1",
+        ],
+        vec!["magic-item", "show", "1-Upper"],
         vec!["magic-item", "show", "18", "--page", "1"],
         vec!["magic-item", "show", "7:018", "--page", "1"],
         vec!["magic-item", "list", "--page", "0"],
@@ -974,7 +1008,9 @@ fn magic_item_help_completions_and_invalid_usage() {
         vec!["magic-item", "list", "--tag", " padded"],
         vec!["magic-item", "list", "--type", "Weapon", "--type", "weapon"],
         vec!["magic-item", "list", "--attunement", "true"],
-        vec!["magic-item", "list", "--source-id", "7"],
+        vec!["magic-item", "list", "--source-id", "0"],
+        vec!["magic-item", "list", "--type-id", "9", "--type-id", "9"],
+        vec!["magic-item", "list", "--effect-subtype-id", "312"],
         vec!["magic-item", "list", "-o", "json", "--no-headers"],
         vec![
             "magic-item",
@@ -995,7 +1031,7 @@ fn magic_item_help_completions_and_invalid_usage() {
         let output = run(&["completions", shell]);
         assert!(output.status.success());
         let text = String::from_utf8_lossy(&output.stdout);
-        for expected in ["magic-item", "attunement", "rarity", "tag"] {
+        for expected in ["magic-item", "attunement", "rarity-id", "tag-id", "charges"] {
             assert!(text.contains(expected), "{shell}: {expected}");
         }
     }

@@ -33,6 +33,8 @@ pub enum Scenario {
     Denied,
     /// The service rejects the protected request with HTTP 401.
     Rejected,
+    /// Numeric metadata succeeds but the single lookup listing is denied.
+    LookupDenied,
     /// The synthetic session exchange establishes an expired bearer.
     Expired,
     /// A required response field is malformed.
@@ -55,6 +57,18 @@ pub enum Scenario {
     Waiting,
     /// Supplies bounded inline HTML while leaving API attribution unchanged.
     HtmlInline,
+    /// Website listing row count exceeds search policy.
+    SearchTooMany,
+    /// Selected magic detail contains a mismatched canonical identity.
+    DetailIdentity,
+    /// Selected magic detail contains a challenge instead of description content.
+    DetailChallenge,
+    /// Selected magic description contains active markup.
+    DetailUnsafe,
+    /// Selected magic detail has ambiguous description containers.
+    DetailLayout,
+    /// Body stays bounded while duplicated description output exceeds result policy.
+    DetailResultOversized,
 }
 
 /// Keeps this fixture's server and safe route log alive.
@@ -63,6 +77,8 @@ pub(crate) struct Source {
     pub(crate) client: HttpClient,
     /// Compiled-only replacement for both fixed source origins.
     pub(crate) origin: String,
+    /// Owned public-hint file, separate from all native cache and credential locations.
+    pub(crate) hint_path: std::path::PathBuf,
     /// Stops only this server worker.
     stop: Arc<AtomicBool>,
     /// Joins only the worker started by this owner.
@@ -77,6 +93,11 @@ impl Drop for Source {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
+        }
+        if let Err(error) = std::fs::remove_file(&self.hint_path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            eprintln!("synthetic equipment hint cleanup failed");
         }
     }
 }
@@ -120,8 +141,25 @@ fn reply(scenario: Scenario, route: &str) -> (u16, String) {
     if matches!(scenario, Scenario::Rejected) {
         return (401, "{}".to_owned());
     }
+    if matches!(scenario, Scenario::LookupDenied) && route.starts_with("/magic-items?") {
+        return (403, "{}".to_owned());
+    }
     if matches!(scenario, Scenario::Oversized) {
         return (200, "x".repeat(1024 * 1024 + 1));
+    }
+    if route.starts_with("/equipment?") || route.starts_with("/magic-items?") {
+        return (200, crate::item_search::fixture::page(scenario, route));
+    }
+    if reqwest::Url::parse(&format!("https://www.dndbeyond.com{route}"))
+        .is_ok_and(|url| crate::item_search::query::tooltip_url(&url))
+    {
+        return (200, crate::item_search::fixture::tooltip(route));
+    }
+    if route == "/magic-items/900001-invented-dagger" {
+        return (200, crate::item_search::fixture::detail(scenario));
+    }
+    if route == "/equipment/900001-invented-item" {
+        return (200, crate::item_search::fixture::equipment_detail(scenario));
     }
     let Some(page) = route
         .strip_prefix("/character/v5.1/game-data/items?sharingSetting=2&page=")
@@ -239,15 +277,30 @@ fn source(scenario: Scenario) -> std::io::Result<Source> {
             let headers = request.to_ascii_lowercase();
             let cookie = headers.contains("\r\ncookie:");
             let bearer = headers.contains("\r\nauthorization:");
-            let valid =
-                request.starts_with("GET ") && !cookie && (bearer != (route == "/api/config/json"));
+            let website = route.starts_with("/equipment?")
+                || route.starts_with("/equipment/")
+                || route.starts_with("/magic-items?")
+                || route.starts_with("/magic-items/");
+            let valid = request.starts_with("GET ")
+                && if website {
+                    cookie && !bearer
+                } else {
+                    !cookie && (bearer != (route == "/api/config/json"))
+                };
             let (status, body) = if valid {
                 reply(scenario, route)
             } else {
                 (401, "{}".to_owned())
             };
+            let media = if website && route.contains("/tooltip?") {
+                "application/javascript"
+            } else if website {
+                "text/html"
+            } else {
+                "application/json"
+            };
             let response = format!(
-                "HTTP/1.1 {status} Synthetic\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status} Synthetic\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
             let _ = stream.write_all(response.as_bytes());
@@ -255,6 +308,11 @@ fn source(scenario: Scenario) -> std::io::Result<Source> {
     });
     Ok(Source {
         client,
+        hint_path: std::env::temp_dir().join(format!(
+            "beyond-gate-equipment-hints-{}-{}.json",
+            std::process::id(),
+            origin.rsplit(':').next().expect("fixture port"),
+        )),
         origin,
         stop,
         worker: Some(worker),
