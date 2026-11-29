@@ -16,7 +16,8 @@ use crate::{
     class_catalog::{self, ClassCatalogError, ClassKind},
     feat::{self, FeatError},
     http::{HttpClient, HttpError},
-    item_catalog::{self, ItemError, ItemSelection},
+    item_catalog::ItemError,
+    item_search::{self, SearchError},
     monster::{self, MonsterError},
     species::{self, SpeciesError},
     spell::{self, SpellError},
@@ -44,9 +45,9 @@ pub enum Resource {
     Species,
     /// One selected monster with fresh access code 1.
     Monster,
-    /// One equipment definition on an explicit source page.
+    /// One canonical equipment website description.
     Equipment,
-    /// One magic-item definition on an explicit source page.
+    /// One canonical magic-item website description.
     MagicItem,
     /// One spell with its existing checked HTML.
     Spell,
@@ -56,9 +57,9 @@ pub enum Resource {
 pub struct Request {
     /// Selects an existing shared operation.
     pub resource: Resource,
-    /// Existing record ID, composite item ID, or spell key.
+    /// Existing record ID, numeric item ID, or complete website key.
     pub id: String,
-    /// Required one-based source page for equipment and magic items.
+    /// Retained input slot; page selectors are unsupported for selected HTML reads.
     pub page: Option<u32>,
     /// Optional existing subclass parent scope.
     pub class_id: Option<String>,
@@ -126,8 +127,10 @@ pub enum HtmlError {
     Species(SpeciesError),
     /// Original monster access or source failure.
     Monster(MonsterError),
-    /// Original equipment or magic-item read failure.
+    /// Original equipment API read failure.
     Item(ItemError),
+    /// Original equipment or magic website detail failure.
+    ItemSearch(SearchError),
     /// Original spell read failure.
     Spell(SpellError),
     /// Selected page session failure, including denial and rejected redirects.
@@ -162,6 +165,7 @@ impl fmt::Display for HtmlError {
             Self::Species(error) => error.fmt(f),
             Self::Monster(error) => error.fmt(f),
             Self::Item(error) => error.fmt(f),
+            Self::ItemSearch(error) => error.fmt(f),
             Self::Spell(error) => error.fmt(f),
             Self::Http(error) => error.fmt(f),
             Self::Session(error) => {
@@ -196,6 +200,7 @@ impl Error for HtmlError {
             Self::Species(error) => Some(error),
             Self::Monster(error) => Some(error),
             Self::Item(error) => Some(error),
+            Self::ItemSearch(error) => Some(error),
             Self::Spell(error) => Some(error),
             Self::Session(error) => Some(error),
             Self::Http(error) => Some(error),
@@ -211,8 +216,7 @@ impl Request {
     ///
     /// Returns invalid input or the original typed resource validation failure.
     pub fn validate(&self) -> Result<(), HtmlError> {
-        if (self.page.is_some()
-            && !matches!(self.resource, Resource::Equipment | Resource::MagicItem))
+        if self.page.is_some()
             || (self.class_id.is_some() && self.resource != Resource::Subclass)
             || (self.raw && self.resource != Resource::Monster)
         {
@@ -223,8 +227,9 @@ impl Request {
             let valid = match self.resource {
                 Resource::Character => character_field(field),
                 Resource::Class | Resource::Subclass => field == "more_details_url",
-                Resource::Equipment | Resource::MagicItem => field == "raw.description",
-                Resource::Spell => field == "source_url",
+                Resource::Spell | Resource::MagicItem | Resource::Equipment => {
+                    field == "source_url"
+                }
                 Resource::Background | Resource::Feat => matches!(
                     field.as_str(),
                     "source_url" | "raw.more_details_url" | "raw.description"
@@ -249,6 +254,9 @@ impl Request {
             Resource::Species => species::validate_id(&self.id).map_err(HtmlError::Species),
             Resource::Monster => monster::validate_id(&self.id).map_err(HtmlError::Monster),
             Resource::Spell => spell::validate_slug(&self.id).map_err(HtmlError::Spell),
+            Resource::MagicItem | Resource::Equipment => {
+                item_search::validate_item_key(&self.id).map_err(HtmlError::ItemSearch)
+            }
             Resource::Class | Resource::Subclass => class_catalog::validate_input(
                 if self.resource == Resource::Class {
                     ClassKind::Class
@@ -260,9 +268,6 @@ impl Request {
                 Some(&self.id),
             )
             .map_err(HtmlError::Class),
-            Resource::Equipment | Resource::MagicItem => {
-                self.item_selection()?.validate().map_err(HtmlError::Item)
-            }
             Resource::Character | Resource::Campaign => {
                 if self.id.is_empty()
                     || self.id.trim() != self.id
@@ -275,14 +280,6 @@ impl Request {
                 }
             }
         }
-    }
-
-    /// Retains explicit composite identity and one source page without inventing defaults.
-    fn item_selection(&self) -> Result<ItemSelection, HtmlError> {
-        Ok(ItemSelection {
-            id: self.id.clone(),
-            page: self.page.ok_or(HtmlError::InvalidInput)?,
-        })
     }
 }
 
@@ -423,12 +420,12 @@ async fn resolve(session: &Session, request: &Request) -> Result<Value, HtmlErro
         )
         .await
         .map_err(HtmlError::Class),
-        Resource::Equipment => item_catalog::show(session, &request.item_selection()?)
+        Resource::Equipment => item_search::show_equipment(session, id)
             .await
-            .map_err(HtmlError::Item),
-        Resource::MagicItem => item_catalog::show_magic_item(session, &request.item_selection()?)
+            .map_err(HtmlError::ItemSearch),
+        Resource::MagicItem => item_search::show_magic_item(session, id)
             .await
-            .map_err(HtmlError::Item),
+            .map_err(HtmlError::ItemSearch),
         Resource::Character => {
             let value = character_campaign::get_character(session, id)
                 .await
@@ -584,7 +581,10 @@ fn sources(record: &Value, resource: Resource) -> Result<Vec<Source>, HtmlError>
         Resource::Species => ("raw.more_details_url", None),
         Resource::Equipment | Resource::MagicItem | Resource::Spell => ("", None),
     };
-    if resource == Resource::Spell {
+    if matches!(
+        resource,
+        Resource::Spell | Resource::MagicItem | Resource::Equipment
+    ) {
         if let Some(mut source) = inline_source("source_url", &record["raw_html"])? {
             source.target = record["source_url"]
                 .as_str()
@@ -617,7 +617,6 @@ fn sources(record: &Value, resource: Resource) -> Result<Vec<Source>, HtmlError>
                 | Resource::Species
                 | Resource::Monster
                 | Resource::Equipment
-                | Resource::MagicItem
         ) && let Some(source) = inline_source("raw.description", &record["raw"]["description"])?
         {
             result.push(source);

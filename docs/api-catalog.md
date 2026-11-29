@@ -55,9 +55,9 @@ page, a beyond-terminal empty page, and one repeated raw identity.
 Do not implement the client's automatic full-catalog traversal or cache.
 
 The implemented core reads one fresh mixed page of 100 raw rows.
-CLI `equipment list/show` and `magic-item list/show`, and their MCP tools, use
-one-based page context. Lists return the selected kind's metadata plus explicitly
-mixed-source counts. They never fill a page by fetching more pages.
+The retained core API show uses one-based API page context.
+The retained core API list returns metadata plus
+explicitly mixed-source counts. It never fills a page by fetching more pages.
 Show requires the full `definitionKey` and explicit source page. It validates
 all rows, then returns one unchanged definition of the selected kind. Absence means
 absent from that checked page. Selecting the other kind gives a wrong-kind error.
@@ -68,18 +68,56 @@ preferences, not a new ownership or access-code enum. Source metadata,
 website options, and `sharingSetting=2` are not grants.
 Unverified access maps fail as unsupported. Raw boolean `magic` alone
 determines equipment versus magic items; invalid classification fails the page.
-Magic lists support local name, type, rarity, tag, and attunement selectors,
-using raw labels rather than website IDs. They validate magic filter metadata,
-preserve source order, and do not change mixed counts or continuation.
+The retained core API reader supports local magic name, type, rarity, tag,
+and attunement selectors. CLI/MCP equipment and magic lists now use website query filters
+instead, through the shared search operation described below.
 The [later magic research](api-survey.md#magic-item-local-filter-research)
 confirmed distinct pages and repeated raw magic identity. It reviewed all
-17 website filter controls but did not verify server-side item API filters.
-See the [local filter contract](cli.md#magic-item-local-filters-and-raw-detail).
+16 website filter groups but did not verify server-side item API filters.
+See the [current magic contract](cli.md#magic-item-server-filters-and-website-detail).
 Bounds and errors match the [CLI contract](cli.md#equipment-source-pages-and-raw-detail).
 HTML fallback, full-catalog traversal, and content caching are excluded.
 Native CLI/MCP compatibility, account acceptance, and owned/shared behavior
 remain unverified. The latest research budget is exhausted; further live
 reads or credential access require separate approval.
+
+### Separate item website searches
+
+The separate [item website search contract](cli.md#item-website-searches) uses
+cookie-only GET `/equipment` or `/magic-items`, not `RULE-09`.
+Equipment and magic-item list commands and MCP tools use their website operations.
+Equipment list exposes all seven filters; magic list includes Advanced Filters.
+The core equipment and magic API readers remain unchanged.
+CLI/MCP equipment show instead reads canonical website HTML. List/search
+replaces an equipment-only public last-result ID-to-slug index, at most 100
+entries. Numeric show requires its exact ID; full slugs need no index.
+Hints select links, not access. Every show checks fresh access and canonical
+identity with one cookie GET and returns complete description HTML.
+Missing or malformed hints fail; write failures fail list/search.
+No content, credentials, account IDs, filters, or access status are stored.
+See the [equipment contract](cli.md#equipment-source-pages-and-raw-detail).
+CLI/MCP magic-item show reads one canonical `/magic-items/<SLUG>` cookie page.
+It checks canonical identity and complete passive description markup, with
+optional raw HTML. Numeric IDs first read checked tooltip name metadata and one
+name-filtered website page. Only an exact numeric-ID match selects its checked
+canonical detail link. One identity and deadline cover the three cookie GETs;
+missing lookup-page IDs fail explicitly. Full slugs keep one detail GET.
+API keys and page selectors are rejected. Tooltip descriptions are not returned.
+One exact same-item Cobalt registration is excluded without execution.
+Original item markup remains strict; unrelated outer HTML errors are excluded.
+No API lookup, configuration request, generated slug, cache, or linked book is fetched.
+Native Windows CLI acceptance passed for selected full-slug and numeric-ID reads.
+Tooltip JSONP permits the observed `application/x-javascript` media type without execution.
+Wider page coverage,
+live MCP acceptance, and real owned/shared behavior remain unverified.
+Its checked website identities are not API definition keys.
+Search validates form options/echoes, every displayed row, empty markers,
+and explicit page links. It returns metadata, requested filters, and
+page/next_page without inferred totals or raw detail.
+Effect subtypes validate against the listing's complete declared JSON
+relationships and returned option sets. Nonempty type results are checked without treating JavaScript-set
+checkbox state as a server echo. This adds no API fallback or account grant.
+Native search acceptance remains unverified.
 
 ## Spell read contract
 

@@ -157,15 +157,23 @@ fn cancellation_precedes_reads_and_preserves_signal_failures() {
 fn shared_reads_preserve_values_and_typed_errors() {
     use std::future::ready;
     assert_eq!(
-        execute_read(|| ready(Ok::<_, ItemError>(17)), Failure::Item).expect("read"),
+        execute_read(
+            || ready(Ok::<_, beyond_gate_core::item_search::SearchError>(17)),
+            Failure::ItemSearch
+        )
+        .expect("read"),
         17
     );
     assert!(matches!(
         execute_read(
-            || ready(Err::<(), _>(ItemError::InvalidMagicInput)),
-            Failure::Item
+            || ready(Err::<(), _>(
+                beyond_gate_core::item_search::SearchError::InvalidInput
+            )),
+            Failure::ItemSearch
         ),
-        Err(Failure::Item(ItemError::InvalidMagicInput))
+        Err(Failure::ItemSearch(
+            beyond_gate_core::item_search::SearchError::InvalidInput
+        ))
     ));
 }
 
@@ -232,23 +240,4 @@ fn shared_query_mapping_preserves_typed_filters() {
     assert_eq!(query.legendary, Some(false));
     assert!(query.has_lair.is_none());
     assert_eq!(query.cr_min.as_deref(), Some("1/8"));
-    let matches = command()
-        .try_get_matches_from(
-            "beyond-gate magic-item list --type Armor --type Weapon --tag Utility"
-                .split_whitespace(),
-        )
-        .expect("item arguments");
-    let arguments = matches
-        .subcommand_matches("magic-item")
-        .expect("resource")
-        .subcommand_matches("list")
-        .expect("list");
-    let query = magic_item_query(arguments, 1).expect("query");
-    assert_eq!(query.types, ["Armor", "Weapon"]);
-    assert_eq!(query.tags, ["Utility"]);
-    assert!(query.name.is_none());
-    assert!(matches!(
-        query.attunement,
-        item_catalog::query::Attunement::Any
-    ));
 }

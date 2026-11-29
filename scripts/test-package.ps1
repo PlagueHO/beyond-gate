@@ -189,9 +189,9 @@ function Assert-PackagedProtocol {
     @{name = 'spell_list'; arguments = @{unexpected = $true}}
     @{name = 'spell_show'; arguments = @{slug = '900001-invented-spell'; unexpected = $true}}
     @{name = 'equipment_list'; arguments = @{unexpected = $true}}
-    @{name = 'equipment_show'; arguments = @{id = '7:17'; page = 1; unexpected = $true}}
+    @{name = 'equipment_show'; arguments = @{id = '900001-invented-item'; unexpected = $true}}
     @{name = 'magic_item_list'; arguments = @{unexpected = $true}}
-    @{name = 'magic_item_show'; arguments = @{id = '7:18'; page = 1; unexpected = $true}}
+    @{name = 'magic_item_show'; arguments = @{slug = '900001-invented-dagger'; unexpected = $true}}
     @{name = 'book_list'; arguments = @{unexpected = $true}}
     @{name = 'book_outline'; arguments = @{book_id = 'synthetic'; unexpected = $true}}
     @{name = 'book_read'; arguments = @{book_id = 'synthetic'; section_id = 'opening'; unexpected = $true}}
@@ -218,7 +218,8 @@ function Assert-PackagedProtocol {
   $names = @($tools.name | Sort-Object)
   Assert-Package (($names -join ',') -ceq ($expectedNames -join ',')) 'Packaged MCP tool names differ from the CLI contract.'
   foreach ($tool in $tools) {
-    Assert-Package ($tool.annotations.readOnlyHint -eq $true -and $tool.annotations.destructiveHint -eq $false) 'Packaged MCP tools must be read-only.'
+    $readOnly = $tool.name -notin @('equipment_list', 'equipment_search')
+    Assert-Package ($tool.annotations.readOnlyHint -eq $readOnly -and $tool.annotations.destructiveHint -eq $false) 'Packaged MCP tools must declare only equipment list/search public hint writes.'
   }
   $authValidate = $tools | Where-Object { $_.name -ceq 'auth_validate' }
   Assert-Package ($authValidate.annotations.idempotentHint -eq $false -and $authValidate.annotations.openWorldHint -eq $true) 'Packaged session validation annotations differ from the CLI contract.'
@@ -457,7 +458,7 @@ try {
     ,@('equipment', 'list')
     ,@('equipment', 'show', '7:17', '--page', '1')
     ,@('magic-item', 'list')
-    ,@('magic-item', 'show', '7:18', '--page', '1')
+    ,@('magic-item', 'show', '900001-invented-dagger')
   )) {
     $result = Invoke-PackagedProcess $cli (@($arguments) + '--unexpected')
     Assert-Package ($result.Code -eq 2 -and $result.Out -eq '' -and $result.Err.Contains("unexpected argument '--unexpected'")) "Read argument validation failed: $arguments"

@@ -30,8 +30,47 @@ fn one<'a>(mut nodes: impl Iterator<Item = ElementRef<'a>>) -> Result<ElementRef
     Ok(result)
 }
 
+/// Recognizes one exact same-record Cobalt registration without executing its code.
+///
+/// External scripts, active attributes, other code or types, and duplicates are rejected.
+pub(crate) fn registration_script<'a>(
+    content: ElementRef<'a>,
+    entity_type: &str,
+    id: &str,
+) -> Result<Option<ElementRef<'a>>, HtmlError> {
+    let script_selector = selector("script")?;
+    let mut scripts = content.select(&script_selector);
+    let Some(script) = scripts.next() else {
+        return Ok(None);
+    };
+    let unsupported = || HtmlError::UnsupportedSource(vec!["script".to_owned()]);
+    if scripts.next().is_some()
+        || script
+            .value()
+            .attrs()
+            .any(|(name, _)| !matches!(name, "type" | "nonce"))
+        || !matches!(
+            script.value().attr("type"),
+            None | Some("text/javascript" | "application/javascript")
+        )
+    {
+        return Err(unsupported());
+    }
+    let code: String = script
+        .text()
+        .flat_map(str::chars)
+        .filter(|character| !character.is_ascii_whitespace())
+        .collect();
+    let expected = format!(
+        "window.cobaltVcmList=window.cobaltVcmList||[];window.cobaltVcmList.push({{type:{entity_type},id:{id}}});"
+    );
+    if code != expected {
+        return Err(unsupported());
+    }
+    Ok(Some(script))
+}
 /// Bounds every DOM node before any HTML serialization or recursive text access.
-fn bounds(document: &Html) -> Result<(), HtmlError> {
+pub(crate) fn bounds(document: &Html) -> Result<(), HtmlError> {
     if document.tree.nodes().count() > 100_000
         || document
             .tree
@@ -45,7 +84,7 @@ fn bounds(document: &Html) -> Result<(), HtmlError> {
 }
 
 /// Rejects active elements, event attributes, and unrelated account or purchase UI.
-fn check_element(element: ElementRef<'_>) -> Result<(), HtmlError> {
+pub(crate) fn check_element(element: ElementRef<'_>) -> Result<(), HtmlError> {
     if matches!(
         element.value().name(),
         "script"

@@ -436,7 +436,9 @@ pub(super) fn show(bytes: &[u8], slug: &str) -> Result<Value, Failure> {
     let content = one(container.select(&selector("section.detail-content")?))?;
     one(content.select(&selector(".ddb-statblock.ddb-statblock-spell")?))?;
     let (id, _) = slug.split_once('-').ok_or(Failure::InvalidInput)?;
-    let registration = registration_script(content, id)?.map(|node| node.id());
+    let registration = crate::record_html::page::registration_script(content, "1118725998", id)
+        .map_err(|_| Failure::UnsupportedDetailContent("script"))?
+        .map(|node| node.id());
     check_detail_content(content)?;
     let content_id = content.id();
     if let Some(registration) = registration {
@@ -455,42 +457,6 @@ pub(super) fn show(bytes: &[u8], slug: &str) -> Result<Value, Failure> {
     Ok(
         json!({"id":id,"slug":slug,"name":name,"source_url":format!("{WEBSITE}/spells/{slug}"),"raw":detail_fields(content)?,"raw_html":content.html()}),
     )
-}
-
-/// Recognizes at most one exact same-spell Cobalt registration without executing it.
-///
-/// Rejects external scripts, other code or content types, and repeated registrations.
-/// The registration is page bookkeeping, not a content-access grant.
-fn registration_script<'a>(
-    content: ElementRef<'a>,
-    id: &str,
-) -> Result<Option<ElementRef<'a>>, Failure> {
-    let script_selector = selector("script")?;
-    let mut scripts = content.select(&script_selector);
-    let Some(script) = scripts.next() else {
-        return Ok(None);
-    };
-    if scripts.next().is_some()
-        || script.value().attr("src").is_some()
-        || !matches!(
-            script.value().attr("type"),
-            None | Some("text/javascript" | "application/javascript")
-        )
-    {
-        return Err(Failure::UnsupportedDetailContent("script"));
-    }
-    let code: String = script
-        .text()
-        .flat_map(str::chars)
-        .filter(|character| !character.is_ascii_whitespace())
-        .collect();
-    let expected = format!(
-        "window.cobaltVcmList=window.cobaltVcmList||[];window.cobaltVcmList.push({{type:1118725998,id:{id}}});"
-    );
-    if code != expected {
-        return Err(Failure::UnsupportedDetailContent("script"));
-    }
-    Ok(Some(script))
 }
 
 /// Rejects nonscript active or protected elements with fixed, content-free marker names.

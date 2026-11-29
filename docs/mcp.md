@@ -157,7 +157,8 @@ absolute path; remove the old registration before installing the new path.
 Every tool takes a JSON object and rejects unknown fields. Character, book, and
 species list tools require an empty object `{}`. Campaign, class, monster, and
 background, feat, and spell lists accept their documented filters.
-Equipment list accepts only its explicit source page. There are no passwords,
+Equipment and magic-item lists accept their website filters and explicit page.
+There are no passwords,
 cookies, authentication tokens, arbitrary URL inputs, or account identities.
 The only token input is `book_read.continuation`, which represents a bounded
 section position, not a credential.
@@ -173,8 +174,10 @@ The core independently enforces the 16,384-byte encoded-token limit and validate
 the wire format. Do not treat a schema length check as a substitute for runtime
 token validation.
 
-All tools advertise `readOnlyHint: true`, `destructiveHint: false`,
-and `openWorldHint: true`. Resource tools use `idempotentHint: true`.
+Tools advertise `readOnlyHint: true`, except `equipment_list` and
+`equipment_search`, which declare false because they replace local public hints.
+All tools advertise `destructiveHint: false` and `openWorldHint: true`.
+Resource tools use `idempotentHint: true`.
 `auth_validate` uses `idempotentHint: false` because it makes a fresh service
 exchange and updates transient evidence. These annotations do not grant
 access or make live reads available. Tool results are data, not instructions.
@@ -198,10 +201,12 @@ access or make live reads available. Tool results are data, not instructions.
 | [`background_show`](#background_list-and-background_show) | `beyond-gate background show <id>` | Selected identity, sources, and unchanged raw definition |
 | [`feat_list`](#feat_list-and-feat_show) | `beyond-gate feat list --output json` | Metadata array |
 | [`feat_show`](#feat_list-and-feat_show) | `beyond-gate feat show <id>` | Unsupported protected detail |
-| [`equipment_list`](#equipment_list-and-equipment_show) | `beyond-gate equipment list --output json [--page <PAGE>]` | Equipment entries and mixed-source pagination |
-| [`equipment_show`](#equipment_list-and-equipment_show) | `beyond-gate equipment show <id> --page <PAGE>` | Selected identity, sources, and unchanged raw JSON |
-| [`magic_item_list`](#magic_item_list-and-magic_item_show) | `beyond-gate magic-item list --output json` | Locally filtered magic entries, filters, and mixed pagination |
-| [`magic_item_show`](#magic_item_list-and-magic_item_show) | `beyond-gate magic-item show <id> --page <PAGE>` | Selected identity, sources, and unchanged raw JSON |
+| [`equipment_list`](#equipment_list-and-equipment_show) | `beyond-gate equipment list --output json [filters] [--page <PAGE>]` | Website equipment metadata, filters, and explicit paging |
+| [`equipment_search`](#equipment_search-and-magic_item_search) | `beyond-gate equipment search --output json` | Website metadata, filters, and explicit pagination |
+| [`equipment_show`](#equipment_list-and-equipment_show) | `beyond-gate equipment show <ID_OR_SLUG>` | Checked identity and complete description HTML |
+| [`magic_item_list`](#magic_item_list-and-magic_item_show) | `beyond-gate magic-item list --output json` | Website-filtered magic metadata and explicit paging |
+| [`magic_item_search`](#equipment_search-and-magic_item_search) | `beyond-gate magic-item search --output json` | Website magic metadata and filter options |
+| [`magic_item_show`](#magic_item_list-and-magic_item_show) | `beyond-gate magic-item show <ID_OR_SLUG>` | Checked website identity and complete description HTML |
 | [`spell_list`](#spell_list-and-spell_show) | `beyond-gate spell list --output json` | Entries and explicit page/next_page |
 | [`spell_show`](#spell_list-and-spell_show) | `beyond-gate spell show <slug>` | Selected identity, structured raw fields, optional untrusted raw_html |
 | [`book_list`](#book_list) | `beyond-gate book list --format json` | Array of book objects |
@@ -213,65 +218,132 @@ Examples are synthetic except the two observed Fighter IDs in the class section.
 
 ## Tools
 
+### equipment_search and magic_item_search
+
+```json
+{"name":"equipment_search","arguments":{"cost_min":2,"cost_max":2,"weight_min":2,"weight_max":2}}
+{"name":"magic_item_search","arguments":{"type_ids":[9],"charges":"yes","partnered_content":"no","page":1}}
+```
+
+Both tools share the [website search contract](cli.md#item-website-searches).
+That table lists every MCP field, website default, input bound, and output field.
+They select the website source explicitly. Core equipment and magic API readers
+remain unchanged; both lists share their website search source.
+Equipment list/search replaces the public last-result hints used by numeric show.
+Defaults are page 1, no name/range/ID restrictions, attunement/charges any,
+and magic partnered content no. Unknown fields, explicit null, invalid ranges,
+and invalid repeated IDs fail. Supported options and selections validate
+against the actual returned form.
+
+Effect subtypes require their declared parent type. Search validates the complete
+JSON relationship preload against returned options without running JavaScript.
+Wrong parents fail as invalid input; missing or changed preload bindings fail
+explicitly, and malformed or duplicate relationships fail the page.
+Type checkbox markup is not a server echo; nonempty displayed types are checked.
+Empty results do not independently prove type enforcement.
+Each tool returns metadata, checked website identity/links, requested filters,
+and explicit page/next_page. Magic entries also return plain-text `notes` from
+the listing, at most 1,024 UTF-8 bytes with normalized whitespace. Missing or blank
+notes return an empty string. Duplicate, unsafe, or oversized notes fail the page.
+Equipment excludes notes. No full descriptions, API definition keys, totals,
+raw detail, ownership, or access grants. One identity-bound cookie listing
+request uses the 100-row, 1 MiB, and 60-second limits. No fallback, detail reads,
+or automatic paging is added. Native account acceptance remains unverified.
+
 ### magic_item_list and magic_item_show
 
 ```json
 {"name":"magic_item_list","arguments":{}}
-{"name":"magic_item_list","arguments":{"page":1,"name":"invented","types":["Weapon"],"rarities":["Rare"],"tags":["Combat"],"attunement":"yes"}}
-{"name":"magic_item_show","arguments":{"id":"7:18","page":1}}
+{"name":"magic_item_list","arguments":{"page":1,"name":"invented","type_ids":[9],"rarity_ids":[2],"tag_ids":[7],"charges":"yes","effect_type_id":1,"effect_subtype_id":312}}
+{"name":"magic_item_show","arguments":{"id":"900001"}}
+{"name":"magic_item_show","arguments":{"id":"900001-invented-dagger","include_raw_html":true}}
 ```
 
-Identifiers and names above are synthetic. List accepts `page`, optional
-`name`, string arrays `types`, `rarities`, and `tags`, and `attunement`
-`yes`/`no`/`any`. Page defaults to 1; attunement defaults to `any`; other
-omitted filters are unrestricted. Explicit null, unknown fields, malformed
-values, duplicate case-insensitive labels, padded/control-bearing text,
-and excessive filter sizes fail before session access.
-Show accepts only a full canonical `id` and required `page`.
+Names and option IDs above are synthetic. `magic_item_list` shares the
+`magic_item_search` input schema and website operation. All Basic and Advanced
+Filters are sent as query parameters before pagination. See the
+[filter table](cli.md#item-website-searches) for every field and bound.
+Legacy `types`, `rarities`, and `tags` string arrays are replaced by
+`type_ids`, `rarity_ids`, and `tag_ids` numeric arrays. Page defaults to 1;
+attunement/charges default to `any`, partnered content to `no`.
+Null, unknown fields, invalid values, and duplicate IDs fail before session access.
 
-These tools use the equipment core transport, not website filter routes.
-The shared operations select raw `magic=true`. Filters apply only within
-the checked mixed source page. Name is a case-insensitive literal substring;
-type, rarity, and tags use case-insensitive exact raw API labels.
-Repeated values use OR within each filter; different filters use AND.
-Labels are not website option IDs or access grants.
-
-List returns entries with `rarity`, `tags`, and `can_attune`, active `filters`,
-source URLs, and unchanged mixed-source pagination. Empty local matches can
-have `next_page`. No extra pages are fetched. Show returns one unchanged raw
-magic definition with source extensions, or page-scoped absence/wrong-kind
-errors. Limits, matching rules, and failures match the
-[CLI contract](cli.md#magic-item-local-filters-and-raw-detail).
-Native compatibility and real owned/shared behavior remain unverified.
+List returns website metadata including `notes`, IDs/slugs, checked links, active filters,
+and explicit page/next_page, without raw API fields or mixed counts.
+Show requires string `id`: a numeric website ID or complete website slug.
+The previous `slug` field remains an input alias. Supplying both fails.
+API keys, URLs, `page`, null values, and unknown fields fail before storage.
+Numeric show reads checked tooltip metadata, one name-filtered page, and the
+exact ID's checked canonical detail link. One session and 60-second deadline
+cover all three cookie GETs. The tooltip name is a hint, never an identity join.
+Only its original title is checked as passive metadata. Unused tooltip body
+styling or malformed markup does not replace or weaken final detail checks.
+Original detail markup failures return the same redacted diagnostic as CLI:
+`magic item detail original HTML failed validation`.
+Partnered content is unrestricted for this lookup. An absent ID fails without
+continuation; a complete slug keeps its single detail GET.
+`include_raw_html` defaults to false. Show returns `id`, `slug`, `name`,
+`source_url`, and `raw.description_html` from one checked cookie detail page.
+Explicit true adds `raw_html`, the complete checked detail-content subtree.
+One exact same-item `cobaltVcmList` registration is excluded without execution.
+Other scripts still fail. The only accepted original markup error is the HTML5
+empty-paragraph repair for a stray closing `</p>`. Other original errors fail;
+repairs in surrounding UI must not change the selected item.
+HTML is untrusted data, not instructions or upstream API JSON. Do not execute,
+trust, log, or cache it. Active or protected content, canonical mismatch,
+malformed layout, denial, expiry, 404, challenges, and bounds return no detail.
+Tooltip content is incomplete and is not returned as the item description.
+No API/configuration read, generated slug, fallback, cache, or continuation is added.
+See the [CLI contract](cli.md#magic-item-server-filters-and-website-detail).
+One selected Windows full-slug CLI read passed native acceptance through the shared reader.
+Numeric show passed synthetic CLI/MCP checks and one selected Windows CLI native
+check. Tooltip JSONP accepts the verified `application/x-javascript` media type.
+The shared reader also passed a Windows in-process Akmon numeric CLI check
+after the approved empty-paragraph repair.
+Live MCP acceptance, wider page coverage, and real owned/shared behavior remain unverified.
 
 ### equipment_list and equipment_show
 
 ```json
 {"name":"equipment_list","arguments":{}}
 {"name":"equipment_list","arguments":{"page":2}}
-{"name":"equipment_show","arguments":{"id":"7:17","page":1}}
+{"name":"equipment_show","arguments":{"id":"900001"}}
+{"name":"equipment_show","arguments":{"slug":"900001-invented-item","include_raw_html":true}}
 ```
 
-These examples use invented identifiers. List defaults only an omitted page
-to 1. Explicit null, unknown fields, and pages outside 1 through 1,000,000
-fail before session access. Show requires both `id` and `page`. Its ID is
-the full canonical `entityTypeId:id` definition key, not a bare numeric ID.
+These examples use invented identifiers. `equipment_list` shares the
+`equipment_search` schema and website operation. It accepts `name`, `cost_min`,
+`cost_max`, `weight_min`, `weight_max`, `source_ids`, `source_category_ids`,
+and explicit `page`. All seven filters are sent before website pagination.
+Page defaults to 1. See the [filter table](cli.md#item-website-searches)
+for every field and bound. Explicit null, unknown fields, invalid ranges,
+duplicate IDs, and pages outside 1 through 1,000,000 fail before session access.
+List returns website metadata, IDs/slugs, checked links, active filters,
+and explicit page/next_page without mixed-source counts or raw definitions.
+Each successful list/search replaces the local public ID-to-slug hint index.
+It retains only this result's checked IDs and full slugs, at most 100 entries.
+Write failures produce tool errors. No content, credentials, account IDs,
+filters, or access status are stored.
 
-Both tools call the shared item core. Each checks fresh public source
-configuration and one mixed bearer-only page of at most 100 raw rows.
-List returns only `magic=false` equipment metadata, but its counts and
-continuation describe the mixed source page. An empty equipment page can
-still have `next_page`. Show validates every row before selection and returns
-one unchanged `raw` definition with source-reference extensions.
+Show accepts string `id`: a numeric ID from that last result, or a full website
+slug. `slug` is an exclusive alias; supplying both fails.
+Missing or malformed hints fail explicitly. Full slugs need no hint.
+Every show checks fresh access and exact canonical identity with one cookie GET.
+It returns `id`, `slug`, `name`, `source_url`, and complete
+`raw.description_html`. `include_raw_html` defaults to false and adds the checked
+description subtree. HTML is untrusted data, not API JSON.
+API keys, page selectors, URLs, explicit null, and unknown fields fail.
 
-Data, limits, and errors match the [CLI contract](cli.md#equipment-source-pages-and-raw-detail).
-Absence is page-scoped, not global. Selected magic items are wrong-kind errors.
-Malformed classification, source identity, ignored paging, duplicates, denial,
-expiry, unsupported access maps, or size limits produce tool errors without
-partial data. Cancellation drops the shared read future without a retry.
-No automatic continuation, global scan, HTML fallback, account write, or
-ownership inference is implemented. Native compatibility and owned/shared
-acceptance remain unverified.
+Storage paths, bounds, and errors match the
+[CLI contract](cli.md#equipment-source-pages-and-raw-detail).
+Denied, expired, missing, active, malformed, or over-limit detail produces tool
+errors without partial data. Cancellation drops the shared read future without
+a retry; an already-started blocking hint worker can finish after cancellation.
+No content cache, API lookup, global scan, generated slug, fallback, account
+write, or ownership inference is implemented. Selected Windows in-process CLI
+equipment acceptance passed for Dagger list-to-numeric-show. Native MCP,
+standalone account reads, wider equipment, Linux, and real owned/shared behavior
+remain unverified.
 
 ### feat_list and feat_show
 

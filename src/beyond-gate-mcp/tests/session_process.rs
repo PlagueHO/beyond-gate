@@ -49,7 +49,7 @@ fn stored_session(name: &str) -> Session {
     if let Some(name) = name.strip_prefix("equipment-") {
         use beyond_gate_core::item_catalog::fixture::{self, Scenario};
         let scenario = match name {
-            "normal" => Scenario::Normal,
+            "normal" | "roundtrip" => Scenario::Normal,
             "empty" => Scenario::Empty,
             "magic-only" => Scenario::MagicOnly,
             "equipment-only" => Scenario::EquipmentOnly,
@@ -65,6 +65,11 @@ fn stored_session(name: &str) -> Session {
             "bad-magic" => Scenario::BadMagic,
             "unsupported" => Scenario::Unsupported,
             "oversized" => Scenario::Oversized,
+            "detail-identity" => Scenario::DetailIdentity,
+            "detail-challenge" => Scenario::DetailChallenge,
+            "detail-unsafe" => Scenario::DetailUnsafe,
+            "detail-layout" => Scenario::DetailLayout,
+            "detail-result-oversized" => Scenario::DetailResultOversized,
             "waiting" => Scenario::Waiting,
             _ => panic!("unknown synthetic item scenario"),
         };
@@ -304,10 +309,15 @@ fn mcp_tool(name: &str, tool: &str, arguments: Value, cancel: bool) -> (Output, 
             "clientInfo":{"name":"session-fixture","version":"1"}}}),
         json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
         json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}),
-        json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{
-            "name":tool,"arguments":arguments}}),
     ] {
         writeln!(stdin, "{message}").expect("protocol input");
+    }
+    let call = json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{
+        "name":tool,"arguments":arguments}});
+    if name == "equipment-roundtrip" {
+        writeln!(stdin, "{}", json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"equipment_list","arguments":{}}})).expect("list protocol input");
+    } else {
+        writeln!(stdin, "{call}").expect("tool protocol input");
     }
     if cancel {
         writeln!(
@@ -337,6 +347,18 @@ fn mcp_tool(name: &str, tool: &str, arguments: Value, cancel: bool) -> (Output, 
                 );
             }
         };
+        if name == "equipment-roundtrip" && message["id"] == 5 {
+            assert_eq!(message["result"]["isError"], false);
+            let listed: Value = serde_json::from_str(
+                message["result"]["content"][0]["text"]
+                    .as_str()
+                    .expect("list text"),
+            )
+            .expect("list JSON");
+            assert_eq!(listed["entries"][0]["id"], "900001");
+            writeln!(stdin, "{call}").expect("numeric show protocol input");
+            stdin.flush().expect("flush numeric show");
+        }
         let done = message["id"] == if cancel { 4 } else { 3 };
         messages.push(message);
         if done {
@@ -2426,7 +2448,7 @@ fn background_table_limit_contracts() {
     assert!(text.contains("\\\\t"));
 }
 
-/// Checks equipment CLI/MCP parity, strict page context, safe failures, and cancellation.
+/// Checks equipment HTML parity, public numeric hints, strict inputs, and cancellation.
 fn equipment_contracts() {
     for (scenario, command, tool, arguments) in [
         (
@@ -2448,10 +2470,10 @@ fn equipment_contracts() {
             json!({"page":3}),
         ),
         (
-            "equipment-magic-only",
-            vec!["equipment", "list", "-o", "json"],
+            "equipment-normal",
+            vec!["equipment", "list", "--name", "absent", "-o", "json"],
             "equipment_list",
-            json!({}),
+            json!({"name":"absent"}),
         ),
         (
             "equipment-empty",
@@ -2461,15 +2483,28 @@ fn equipment_contracts() {
         ),
         (
             "equipment-normal",
-            vec!["equipment", "show", "7:17", "--page", "1"],
+            vec!["equipment", "show", "900001-invented-item", "-o", "json"],
             "equipment_show",
-            json!({"id":"7:17","page":1}),
+            json!({"id":"900001-invented-item"}),
+        ),
+        (
+            "equipment-roundtrip",
+            vec!["equipment", "show", "900001", "-o", "json"],
+            "equipment_show",
+            json!({"id":"900001"}),
         ),
         (
             "equipment-normal",
-            vec!["equipment", "show", "7:117", "--page", "2"],
+            vec![
+                "equipment",
+                "show",
+                "900001-invented-item",
+                "--include-raw-html",
+                "-o",
+                "json",
+            ],
             "equipment_show",
-            json!({"id":"7:117","page":2}),
+            json!({"slug":"900001-invented-item","include_raw_html":true}),
         ),
     ] {
         let output = cli(scenario, &command);
@@ -2490,8 +2525,15 @@ fn equipment_contracts() {
                 .expect("MCP JSON");
         assert_eq!(value, cli_value);
         if tool == "equipment_show" {
-            assert_eq!(value["raw"]["future"]["nested"], json!([true, null, 3]));
-            assert_eq!(value["sources"][0]["future"]["ref"], true);
+            assert_eq!(value["id"], "900001");
+            assert_eq!(value["slug"], "900001-invented-item");
+            assert!(
+                value["raw"]["description_html"]
+                    .as_str()
+                    .expect("description")
+                    .contains("Complete second paragraph")
+            );
+            assert!(!value.to_string().contains("Outside action"));
         }
         let tools = messages.iter().find(|m| m["id"] == 2).expect("tools")["result"]["tools"]
             .as_array()
@@ -2502,19 +2544,38 @@ fn equipment_contracts() {
                 .find(|t| t["name"] == name)
                 .expect("equipment tool")["inputSchema"];
             assert_eq!(schema["additionalProperties"], false);
-            assert_eq!(schema["properties"]["page"]["minimum"], 1);
-            assert_eq!(schema["properties"]["page"]["maximum"], 1_000_000);
+            assert_eq!(
+                tools
+                    .iter()
+                    .find(|tool| tool["name"] == name)
+                    .expect("equipment annotations")["annotations"]["readOnlyHint"],
+                name != "equipment_list"
+            );
             if name == "equipment_show" {
                 assert!(
                     schema["required"]
                         .as_array()
                         .expect("required")
-                        .contains(&json!("page"))
+                        .contains(&json!("id"))
                 );
                 assert_eq!(
                     schema["properties"]["id"]["pattern"],
-                    "^[1-9][0-9]{0,19}:[1-9][0-9]{0,19}$"
+                    "^[1-9][0-9]*(-[a-z0-9]+(-[a-z0-9]+)*)?$"
                 );
+                assert!(schema["properties"].get("page").is_none());
+                assert_eq!(schema["properties"]["include_raw_html"]["default"], false);
+            } else {
+                assert_eq!(schema["properties"]["page"]["minimum"], 1);
+                assert_eq!(schema["properties"]["page"]["maximum"], 1_000_000);
+                assert_eq!(
+                    schema["properties"].as_object().expect("properties").len(),
+                    8
+                );
+                let search_schema = &tools
+                    .iter()
+                    .find(|t| t["name"] == "equipment_search")
+                    .expect("search tool")["inputSchema"];
+                assert_eq!(schema["properties"], search_schema["properties"]);
             }
         }
     }
@@ -2524,7 +2585,23 @@ fn equipment_contracts() {
         ("equipment_list", json!({"page":1_000_001})),
         ("equipment_list", json!({"page_size":1})),
         ("equipment_list", json!({"skip":0})),
+        ("equipment_list", json!({"name":null})),
+        ("equipment_list", json!({"cost_min":3,"cost_max":2})),
+        ("equipment_list", json!({"weight_min":-1})),
+        ("equipment_list", json!({"source_ids":[44,44]})),
+        ("equipment_list", json!({"source_category_ids":[0]})),
+        ("equipment_show", json!({"id":"900001","page":1})),
         ("equipment_show", json!({"id":"7:17"})),
+        ("equipment_show", json!({"id":900001})),
+        ("equipment_show", json!({"id":"0900001"})),
+        (
+            "equipment_show",
+            json!({"id":"900001","slug":"900001-invented-item"}),
+        ),
+        (
+            "equipment_show",
+            json!({"id":"900001","include_raw_html":null}),
+        ),
         ("equipment_show", json!({"id":"17","page":1})),
         ("equipment_show", json!({"id":"7:017","page":1})),
         (
@@ -2538,37 +2615,67 @@ fn equipment_contracts() {
         assert!(response.get("error").is_some() || response["result"]["isError"] == true);
         assert!(!response.to_string().contains("session_absent"));
     }
-    for (scenario, page, id, diagnostic) in [
-        ("equipment-denied", "1", "7:17", "access_denied"),
-        ("equipment-rejected", "1", "7:17", "session_rejected"),
-        ("equipment-expired", "1", "7:17", "session_expired"),
-        ("equipment-malformed", "1", "7:17", "invalid item response"),
-        ("equipment-ignored-page", "2", "7:17", "incomplete"),
-        ("equipment-incomplete", "1", "7:17", "incomplete"),
-        ("equipment-duplicate", "1", "7:17", "conflicting"),
+    for (scenario, id, diagnostic) in [
+        ("equipment-denied", "900001-invented-item", "access_denied"),
         (
-            "equipment-invalid-source",
-            "1",
-            "7:17",
-            "invalid item response",
+            "equipment-rejected",
+            "900001-invented-item",
+            "session_rejected",
         ),
-        ("equipment-bad-magic", "1", "7:17", "invalid item response"),
-        ("equipment-unsupported", "1", "7:17", "unsupported"),
-        ("equipment-oversized", "1", "7:17", "BodyTooLarge"),
-        ("equipment-normal", "2", "7:17", "checked source page"),
-        ("equipment-normal", "1", "7:18", "not equipment"),
+        (
+            "equipment-expired",
+            "900001-invented-item",
+            "session_expired",
+        ),
+        (
+            "equipment-malformed",
+            "900001-invented-item",
+            "invalid item search response",
+        ),
+        (
+            "equipment-detail-identity",
+            "900001-invented-item",
+            "invalid item search response",
+        ),
+        (
+            "equipment-detail-layout",
+            "900001-invented-item",
+            "invalid item search response",
+        ),
+        (
+            "equipment-detail-unsafe",
+            "900001-invented-item",
+            "unsupported",
+        ),
+        (
+            "equipment-detail-challenge",
+            "900001-invented-item",
+            "browser challenge",
+        ),
+        (
+            "equipment-detail-result-oversized",
+            "900001-invented-item",
+            "limit exceeded",
+        ),
+        (
+            "equipment-unsupported",
+            "900001-invented-item",
+            "browser challenge",
+        ),
+        (
+            "equipment-oversized",
+            "900001-invented-item",
+            "authenticated_read_failed",
+        ),
+        ("equipment-normal", "900001", "last list/search result"),
+        ("equipment-normal", "900002-missing", "record not found"),
     ] {
-        let output = cli(scenario, &["equipment", "show", id, "--page", page]);
+        let output = cli(scenario, &["equipment", "show", id]);
         assert_eq!(output.status.code(), Some(1));
         assert!(output.stdout.is_empty());
         let cli_error = String::from_utf8(output.stderr).expect("diagnostic");
         assert!(cli_error.contains(diagnostic), "{cli_error}");
-        let (output, messages) = mcp_tool(
-            scenario,
-            "equipment_show",
-            json!({"id":id,"page":page.parse::<u32>().expect("page")}),
-            false,
-        );
+        let (output, messages) = mcp_tool(scenario, "equipment_show", json!({"id":id}), false);
         assert!(output.status.success());
         let result = &messages.iter().find(|m| m["id"] == 3).expect("response")["result"];
         assert_eq!(result["isError"], true, "{result}");
@@ -2578,7 +2685,7 @@ fn equipment_contracts() {
     }
     for (tool, args) in [
         ("equipment_list", json!({})),
-        ("equipment_show", json!({"id":"7:17","page":1})),
+        ("equipment_show", json!({"id":"900001-invented-item"})),
     ] {
         let (output, messages) = mcp_tool("equipment-waiting", tool, args, true);
         assert!(output.status.success());
@@ -2592,7 +2699,7 @@ fn equipment_contracts() {
     }
 }
 
-/// Checks local magic filter parity, strict schemas, safe source failures, and cancellation.
+/// Checks website list parity, strict schemas, unchanged API show, and cancellation.
 fn magic_item_contracts() {
     for (scenario, command, tool, arguments) in [
         (
@@ -2609,27 +2716,25 @@ fn magic_item_contracts() {
                 "-o",
                 "json",
                 "--name",
-                "vEnTeD",
-                "--type",
-                "missing",
-                "--type",
-                "other GEAR",
-                "--rarity",
-                "rArE",
-                "--tag",
-                "UTILITY",
+                "Invented dagger",
+                "--type-id",
+                "9",
+                "--rarity-id",
+                "2",
+                "--tag-id",
+                "7",
                 "--attunement",
                 "yes",
             ],
             "magic_item_list",
-            json!({"name":"vEnTeD","types":["missing","other GEAR"],"rarities":["rArE"],
-                "tags":["UTILITY"],"attunement":"yes"}),
+            json!({"name":"Invented dagger","type_ids":[9],"rarity_ids":[2],
+                "tag_ids":[7],"attunement":"yes"}),
         ),
         (
             "equipment-normal",
-            vec!["magic-item", "list", "-o", "json", "--tag", "absent"],
+            vec!["magic-item", "list", "-o", "json", "--name", "absent"],
             "magic_item_list",
-            json!({"tags":["absent"]}),
+            json!({"name":"absent"}),
         ),
         (
             "equipment-normal",
@@ -2657,9 +2762,26 @@ fn magic_item_contracts() {
         ),
         (
             "equipment-normal",
-            vec!["magic-item", "show", "7:18", "--page", "1"],
+            vec!["magic-item", "show", "900001-invented-dagger"],
             "magic_item_show",
-            json!({"id":"7:18","page":1}),
+            json!({"slug":"900001-invented-dagger"}),
+        ),
+        (
+            "equipment-normal",
+            vec!["magic-item", "show", "900001"],
+            "magic_item_show",
+            json!({"id":"900001"}),
+        ),
+        (
+            "equipment-normal",
+            vec![
+                "magic-item",
+                "show",
+                "900001-invented-dagger",
+                "--include-raw-html",
+            ],
+            "magic_item_show",
+            json!({"slug":"900001-invented-dagger","include_raw_html":true}),
         ),
     ] {
         let output = cli(scenario, &command);
@@ -2679,6 +2801,22 @@ fn magic_item_contracts() {
             serde_json::from_str(result["content"][0]["text"].as_str().expect("text"))
                 .expect("MCP JSON");
         assert_eq!(value, cli_value);
+        if tool == "magic_item_list" && !value["entries"].as_array().expect("entries").is_empty() {
+            assert_eq!(value["entries"][0]["notes"], "Invented bonus & versatile");
+        }
+        if tool == "magic_item_show" {
+            assert_eq!(
+                value.get("raw_html").is_some(),
+                command.contains(&"--include-raw-html")
+            );
+            assert!(
+                value["raw"]["description_html"]
+                    .as_str()
+                    .expect("description")
+                    .contains("Complete second paragraph")
+            );
+            assert!(!value.to_string().contains("Outside UI"));
+        }
         let tools = messages.iter().find(|m| m["id"] == 2).expect("tools")["result"]["tools"]
             .as_array()
             .expect("tools array");
@@ -2691,10 +2829,10 @@ fn magic_item_contracts() {
             assert_eq!(tool["annotations"]["destructiveHint"], false);
             let schema = &tool["inputSchema"];
             assert_eq!(schema["additionalProperties"], false);
-            assert_eq!(schema["properties"]["page"]["minimum"], 1);
-            assert_eq!(schema["properties"]["page"]["maximum"], 1_000_000);
             if name == "magic_item_list" {
-                for field in ["types", "rarities", "tags"] {
+                assert_eq!(schema["properties"]["page"]["minimum"], 1);
+                assert_eq!(schema["properties"]["page"]["maximum"], 1_000_000);
+                for field in ["type_ids", "rarity_ids", "tag_ids"] {
                     assert_eq!(schema["properties"][field]["maxItems"], 50);
                     assert_eq!(schema["properties"][field]["uniqueItems"], true);
                 }
@@ -2703,8 +2841,10 @@ fn magic_item_contracts() {
                     schema["required"]
                         .as_array()
                         .expect("required")
-                        .contains(&json!("page"))
+                        .contains(&json!("id"))
                 );
+                assert!(schema["properties"].get("page").is_none());
+                assert!(schema["properties"].get("slug").is_none());
             }
         }
     }
@@ -2713,11 +2853,32 @@ fn magic_item_contracts() {
         ("magic_item_list", json!({"types":null})),
         ("magic_item_list", json!({"tags":[1]})),
         ("magic_item_list", json!({"rarities":["Rare","rare"]})),
+        ("magic_item_list", json!({"type_ids":[9,9]})),
+        ("magic_item_list", json!({"source_ids":[0]})),
+        ("magic_item_list", json!({"effect_subtype_id":312})),
         ("magic_item_list", json!({"attunement":true})),
         ("magic_item_list", json!({"name":" padded"})),
         ("magic_item_list", json!({"page":0})),
         ("magic_item_list", json!({"unknown":1})),
         ("magic_item_show", json!({"id":"7:18"})),
+        ("magic_item_show", json!({"slug":"0900001"})),
+        ("magic_item_show", json!({"id":null})),
+        (
+            "magic_item_show",
+            json!({"id":"900001","slug":"900001-invented-dagger"}),
+        ),
+        (
+            "magic_item_show",
+            json!({"slug":"900001-invented-dagger","page":1}),
+        ),
+        (
+            "magic_item_show",
+            json!({"slug":"900001-invented-dagger","include_raw_html":null}),
+        ),
+        (
+            "magic_item_show",
+            json!({"slug":"900001-invented-dagger","unknown":true}),
+        ),
         ("magic_item_show", json!({"id":"18","page":1})),
         (
             "magic_item_show",
@@ -2730,36 +2891,69 @@ fn magic_item_contracts() {
         assert!(response.get("error").is_some() || response["result"]["isError"] == true);
         assert!(!response.to_string().contains("session_absent"));
     }
-    for (scenario, page, id, diagnostic) in [
-        ("equipment-denied", "1", "7:18", "access_denied"),
-        ("equipment-rejected", "1", "7:18", "session_rejected"),
-        ("equipment-expired", "1", "7:18", "session_expired"),
-        ("equipment-malformed", "1", "7:18", "invalid item response"),
-        ("equipment-ignored-page", "2", "7:18", "incomplete"),
-        ("equipment-incomplete", "1", "7:18", "incomplete"),
-        ("equipment-duplicate", "1", "7:18", "conflicting"),
+    for (scenario, id, diagnostic) in [
         (
-            "equipment-invalid-source",
-            "1",
-            "7:18",
-            "invalid item response",
+            "equipment-detail-identity",
+            "900001-invented-dagger",
+            "invalid item search response",
         ),
-        ("equipment-bad-magic", "1", "7:18", "invalid item response"),
-        ("equipment-unsupported", "1", "7:18", "unsupported"),
-        ("equipment-oversized", "1", "7:18", "BodyTooLarge"),
-        ("equipment-normal", "2", "7:18", "checked source page"),
-        ("equipment-normal", "1", "7:17", "not a magic item"),
+        (
+            "equipment-detail-layout",
+            "900001-invented-dagger",
+            "invalid item search response",
+        ),
+        (
+            "equipment-detail-challenge",
+            "900001-invented-dagger",
+            "challenge",
+        ),
+        (
+            "equipment-detail-unsafe",
+            "900001-invented-dagger",
+            "unsupported",
+        ),
+        (
+            "equipment-detail-result-oversized",
+            "900001-invented-dagger",
+            "limit exceeded",
+        ),
+        (
+            "equipment-denied",
+            "900001-invented-dagger",
+            "access_denied",
+        ),
+        (
+            "equipment-rejected",
+            "900001-invented-dagger",
+            "session_rejected",
+        ),
+        (
+            "equipment-expired",
+            "900001-invented-dagger",
+            "session_expired",
+        ),
+        (
+            "equipment-malformed",
+            "900001-invented-dagger",
+            "invalid item search response",
+        ),
+        (
+            "equipment-unsupported",
+            "900001-invented-dagger",
+            "challenge",
+        ),
+        (
+            "equipment-oversized",
+            "900001-invented-dagger",
+            "authenticated_read_failed",
+        ),
+        ("equipment-normal", "900002-missing", "not found"),
     ] {
-        let output = cli(scenario, &["magic-item", "show", id, "--page", page]);
+        let output = cli(scenario, &["magic-item", "show", id]);
         assert_eq!(output.status.code(), Some(1));
         assert!(output.stdout.is_empty());
         let cli_error = String::from_utf8(output.stderr).expect("CLI error");
-        let (output, messages) = mcp_tool(
-            scenario,
-            "magic_item_show",
-            json!({"id":id,"page":page.parse::<u32>().expect("page")}),
-            false,
-        );
+        let (output, messages) = mcp_tool(scenario, "magic_item_show", json!({"slug":id}), false);
         assert!(output.status.success());
         let result = &messages.iter().find(|m| m["id"] == 3).expect("response")["result"];
         assert_eq!(result["isError"], true);
@@ -2780,7 +2974,7 @@ fn magic_item_contracts() {
     );
     for (tool, args) in [
         ("magic_item_list", json!({})),
-        ("magic_item_show", json!({"id":"7:18","page":1})),
+        ("magic_item_show", json!({"slug":"900001-invented-dagger"})),
     ] {
         let (output, messages) = mcp_tool("equipment-waiting", tool, args, true);
         assert!(output.status.success());
@@ -3199,9 +3393,24 @@ fn main() {
     match arguments.next().as_deref() {
         Some("--spell-contracts") => spell_contracts(),
         Some("--monster-contracts") => monster_contracts(),
+        Some("--equipment-contracts") => equipment_contracts(),
         Some("--cli-child") => {
             let name = arguments.next().expect("scenario");
             let session = session(&name);
+            if name == "equipment-roundtrip" {
+                let mut listed = Vec::new();
+                let mut errors = Vec::new();
+                let code = beyond_gate_cli::run_with_session_input(
+                    ["beyond-gate", "equipment", "list", "-o", "json"],
+                    &beyond_gate_cli::LiveReads,
+                    &session,
+                    &mut std::io::empty(),
+                    &mut listed,
+                    &mut errors,
+                );
+                assert_eq!(code, 0, "synthetic equipment list failed");
+                assert!(errors.is_empty());
+            }
             let args = std::iter::once("beyond-gate".to_owned()).chain(arguments);
             let code = beyond_gate_cli::run_with_session_input(
                 args,
@@ -3219,6 +3428,7 @@ fn main() {
                 let routes = monster_fixture::routes(&session);
                 assert_monster_routes(&routes);
             }
+            drop(session);
             std::process::exit(code);
         }
         Some("--mcp-child") => {
@@ -3262,6 +3472,166 @@ fn main() {
             feat_contracts();
             equipment_contracts();
             magic_item_contracts();
+            item_search_contracts();
         }
     }
+}
+
+/// Checks all equipment and magic list filters and retained website search parity.
+fn item_search_contracts() {
+    let equipment_args = json!({"name":"Invented dagger","cost_min":2.0,"cost_max":2.0,"weight_min":2.0,"weight_max":2.0,
+                "source_ids":[44],"source_category_ids":[1]});
+    let magic_args = json!({"name":"Invented dagger","type_ids":[9],"rarity_ids":[2,3],"tag_ids":[7],"magic_bonuses":[1],
+                "effect_type_id":1,"effect_subtype_id":312,"weapon_subtype_ids":[9],"armor_subtype_ids":[1],"condition_ids":[1],
+                "attached_spell_ids":[2618844],"source_ids":[44],"source_category_ids":[1],
+                "attunement":"yes","charges":"yes","partnered_content":"any"});
+    for (command, tool, args) in [
+        (
+            vec![
+                "equipment",
+                "list",
+                "--name",
+                "Invented dagger",
+                "--cost-min",
+                "2",
+                "--cost-max",
+                "2",
+                "--weight-min",
+                "2",
+                "--weight-max",
+                "2",
+                "--source-id",
+                "44",
+                "--source-category-id",
+                "1",
+                "-o",
+                "json",
+            ],
+            "equipment_list",
+            equipment_args,
+        ),
+        (
+            vec![
+                "magic-item",
+                "list",
+                "--name",
+                "Invented dagger",
+                "--type-id",
+                "9",
+                "--rarity-id",
+                "2",
+                "--rarity-id",
+                "3",
+                "--tag-id",
+                "7",
+                "--magic-bonus",
+                "1",
+                "--effect-type-id",
+                "1",
+                "--effect-subtype-id",
+                "312",
+                "--weapon-subtype-id",
+                "9",
+                "--armor-subtype-id",
+                "1",
+                "--condition-id",
+                "1",
+                "--attached-spell-id",
+                "2618844",
+                "--source-id",
+                "44",
+                "--source-category-id",
+                "1",
+                "--attunement",
+                "yes",
+                "--charges",
+                "yes",
+                "--partnered-content",
+                "any",
+                "-o",
+                "json",
+            ],
+            "magic_item_list",
+            magic_args,
+        ),
+        (
+            vec!["magic-item", "search", "-o", "json"],
+            "magic_item_search",
+            json!({}),
+        ),
+        (
+            vec!["equipment", "search", "--page", "2", "-o", "json"],
+            "equipment_search",
+            json!({"page":2}),
+        ),
+    ] {
+        let output = cli("equipment-normal", &command);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let value: Value = serde_json::from_slice(&output.stdout).expect("CLI JSON");
+        if tool == "magic_item_list" || tool == "equipment_list" {
+            assert_eq!(value["filters"], args);
+            let mut search = command.clone();
+            search[1] = "search";
+            let output = cli("equipment-normal", &search);
+            assert!(output.status.success());
+            assert_eq!(
+                value,
+                serde_json::from_slice::<Value>(&output.stdout).expect("search JSON")
+            );
+        }
+        let (output, messages) = mcp_tool("equipment-normal", tool, args, false);
+        let result = tool_result(&output, &messages);
+        assert_eq!(result["isError"], false);
+        let mcp: Value =
+            serde_json::from_str(result["content"][0]["text"].as_str().expect("MCP JSON"))
+                .expect("result");
+        assert_eq!(value, mcp);
+    }
+    for tool in ["equipment_list", "equipment_search", "magic_item_search"] {
+        let (output, messages) = mcp_tool("equipment-empty", tool, json!({}), false);
+        let result = tool_result(&output, &messages);
+        let value: Value =
+            serde_json::from_str(result["content"][0]["text"].as_str().expect("JSON"))
+                .expect("result");
+        assert_eq!(value["entries"], json!([]));
+        for args in [
+            json!({"page":0}),
+            json!({"name":null}),
+            json!({"unknown":1}),
+            json!({"source_ids":[1,1]}),
+            json!({"source_ids":[0]}),
+        ] {
+            let (output, messages) = mcp_tool("equipment-normal", tool, args, false);
+            assert!(output.status.success());
+            let response = messages.iter().find(|m| m["id"] == 3).expect("response");
+            assert!(response.get("error").is_some() || response["result"]["isError"] == true);
+        }
+        for scenario in [
+            "denied",
+            "rejected",
+            "expired",
+            "malformed",
+            "incomplete",
+            "duplicate",
+            "unsupported",
+            "oversized",
+        ] {
+            let (output, messages) =
+                mcp_tool(&format!("equipment-{scenario}"), tool, json!({}), false);
+            let result = tool_result(&output, &messages);
+            assert_eq!(result["isError"], true, "{scenario}");
+        }
+    }
+    let (output, messages) = mcp_tool(
+        "equipment-normal",
+        "magic_item_search",
+        json!({"effect_type_id":1,"effect_subtype_id":51}),
+        false,
+    );
+    let result = tool_result(&output, &messages);
+    assert_eq!(result["isError"], true);
 }

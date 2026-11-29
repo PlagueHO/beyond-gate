@@ -58,20 +58,37 @@ collection. The approved live structural check returned 145 rows below the
 unchanged 1 MiB cap. The code does not infer ownership or sharing. Native
 CLI/MCP acceptance remains unverified.
 See the [feat contract](docs/cli.md#feat-metadata-and-detail-status).
-Equipment list/show and matching MCP tools check one fresh mixed item page.
-Lists return non-magical metadata with mixed-source pagination. Detail requires
-the full `definitionKey` and explicit source page, then preserves one raw JSON
-record. No global lookup, HTML fallback, or automatic continuation is added.
-Browser paging and repeated raw identity were checked. Native compatibility
-and owned/shared acceptance remain unverified.
+Equipment list and `equipment_list` send all seven website filters before pagination.
+Lists return displayed metadata, website IDs/links, filters, and explicit paging.
+Equipment show and `equipment_show` accept a numeric ID from the most recent
+successful list/search, or a complete website slug. List/search replaces a local
+public ID-to-slug hint index with at most 100 entries. Numeric show uses that hint
+only to select a canonical link, then checks fresh access and exact identity.
+Missing or malformed hints fail explicitly; full slugs need no index.
+Show returns complete checked `raw.description_html`, not API JSON.
+Optional `--include-raw-html` adds the selected subtree. `--page` is rejected.
+No content, credentials, account IDs, filters, or access status enter the index.
+No global lookup, generated slug, fallback, or automatic continuation is added.
+Selected Windows in-process CLI list-to-numeric-show acceptance passed for Dagger.
+Standalone native account acceptance, wider equipment, live MCP/Linux, and real
+owned/shared behavior remain unverified.
 See the [equipment contract](docs/cli.md#equipment-source-pages-and-raw-detail).
-Magic-item list/show use the same source reader and select raw `magic=true`.
-Name, type, rarity, tag, and attunement filters apply only within the selected
-source page. They do not request global search or fill filtered pages.
-Show preserves raw JSON by full definition key and required page.
-See the [magic-item contract](docs/cli.md#magic-item-local-filters-and-raw-detail).
+Magic-item list sends Basic and Advanced Filters to the website before pagination.
+It returns website metadata and explicit continuation, not mixed API counts.
+Compact lists expose numeric IDs; JSON keeps the complete website slug.
+Show accepts the numeric ID or the complete website key.
+Numeric IDs use checked tooltip name metadata, one name-filtered lookup page,
+and the exact ID's canonical detail link. Names are search hints, not identities.
+Missing IDs on that page fail without continuation.
+Show returns complete checked `raw.description_html`, not tooltip content or API JSON.
+Optional `--include-raw-html` adds the selected subtree. `--page` is rejected.
+No generated slug, cache, API mapping, or fallback is added. HTML is untrusted data.
+See the [magic-item contract](docs/cli.md#magic-item-server-filters-and-website-detail).
 Browser checks confirmed distinct pages and repeated magic raw identity;
-native compatibility and owned/shared acceptance remain unverified.
+selected Windows full-slug and numeric-ID CLI reads passed native acceptance.
+Numeric lookup accepts the website's checked `application/x-javascript` tooltip
+media type without executing its callback. Wider page coverage,
+live MCP acceptance, and real owned/shared behavior remain unverified.
 Windows and Linux share process-only `BEYOND_GATE_COBALT_SESSION` input for CLI
 and MCP reads. No browser, desktop, D-Bus, or Secret Service is needed for this
 path. For a hidden CLI prompt, use `beyond-gate --auth-prompt character list`.
