@@ -723,6 +723,9 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Package checks use a complete website slug for equipment show. The unknown
+  argument check still requires exit code 2, empty stdout, and the exact diagnostic.
+  MCP checks include both new item search tools in discovery and unknown-field rejection.
 - Numeric magic-item show validates the original tooltip title, not unused
   tooltip description styling. This fixes rejection of Akmon's metadata by
   the `active_style` check. ID/type/URL, original title, passive title content,

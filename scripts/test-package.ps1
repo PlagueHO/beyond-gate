@@ -189,8 +189,10 @@ function Assert-PackagedProtocol {
     @{name = 'spell_list'; arguments = @{unexpected = $true}}
     @{name = 'spell_show'; arguments = @{slug = '900001-invented-spell'; unexpected = $true}}
     @{name = 'equipment_list'; arguments = @{unexpected = $true}}
+    @{name = 'equipment_search'; arguments = @{unexpected = $true}}
     @{name = 'equipment_show'; arguments = @{id = '900001-invented-item'; unexpected = $true}}
     @{name = 'magic_item_list'; arguments = @{unexpected = $true}}
+    @{name = 'magic_item_search'; arguments = @{unexpected = $true}}
     @{name = 'magic_item_show'; arguments = @{slug = '900001-invented-dagger'; unexpected = $true}}
     @{name = 'book_list'; arguments = @{unexpected = $true}}
     @{name = 'book_outline'; arguments = @{book_id = 'synthetic'; unexpected = $true}}
@@ -456,7 +458,7 @@ try {
     ,@('campaign', 'list')
     ,@('campaign', 'show', 'synthetic')
     ,@('equipment', 'list')
-    ,@('equipment', 'show', '7:17', '--page', '1')
+    ,@('equipment', 'show', '900001-invented-item')
     ,@('magic-item', 'list')
     ,@('magic-item', 'show', '900001-invented-dagger')
   )) {
