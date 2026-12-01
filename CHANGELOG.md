@@ -600,6 +600,8 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Updated `snow` to 0.10.3 and its Curve25519 dependency to a patched version
+  for RUSTSEC-2026-0620. The pairing protocol and selected features are unchanged.
 - Species show permits repeated collection IDs with distinct positive type IDs.
   An ID that selects multiple records still fails; no variant or access is guessed.
   A redacted live diagnostic found this pattern. A focused live core list and
