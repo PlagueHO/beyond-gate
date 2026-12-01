@@ -24,8 +24,8 @@ Describe 'Pester result mapping' -Tag 'Harness' {
         $report.exit_code | Should -Be 0
         $report.full_coverage | Should -BeFalse
         $report.live_request_budget | Should -Be 0
-        $report.counts.passed | Should -Be 224
-        $report.counts.blocked | Should -Be 130
+        $report.counts.passed | Should -Be 242
+        $report.counts.blocked | Should -Be 144
         $report.counts.not_applicable | Should -Be 4
         $report.counts.failed | Should -Be 0
         foreach ($row in $report.cases) {
@@ -36,7 +36,7 @@ Describe 'Pester result mapping' -Tag 'Harness' {
         $report = ConvertTo-E2ePesterReport $result 'full' $false
         $report.exit_code | Should -Be 1
         $report.full_coverage | Should -BeFalse
-        $report.counts.blocked | Should -Be 134
+        $report.counts.blocked | Should -Be 148
         @($report.cases | Where-Object reason -EQ 'native_approval_required').Count | Should -Be 4
     }
     It 'does not count unexpected <_> as coverage' -ForEach @('Skipped', 'Inconclusive', 'NotRun') {

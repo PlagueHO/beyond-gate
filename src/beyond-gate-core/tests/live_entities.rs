@@ -10,7 +10,7 @@ use beyond_gate_core::{
     class_catalog::{self, ClassKind},
     feat::{self, FeatQuery},
     http::{ErrorKind, HttpError},
-    item_catalog::{self, ItemQuery, ItemSelection, MagicItemQuery},
+    item_search::{self, EquipmentSearchQuery, MagicItemSearchQuery},
     library,
     monster::{self, MonsterQuery},
     species,
@@ -194,12 +194,24 @@ fn validate_selection(entity: Entity, s: &Selection) -> Result<(), &'static str>
                 .validate()
                 .map_err(|_| "selection_invalid")
         }
-        Entity::Equipment | Entity::MagicItem => ItemSelection {
-            id: s.id.clone(),
-            page: s.page.ok_or("selection_invalid")?,
+        Entity::Equipment => {
+            item_search::validate_item_key(&s.id).map_err(|_| "selection_invalid")?;
+            EquipmentSearchQuery {
+                page: s.page.ok_or("selection_invalid")?,
+                ..EquipmentSearchQuery::default()
+            }
+            .validate()
+            .map_err(|_| "selection_invalid")
         }
-        .validate()
-        .map_err(|_| "selection_invalid"),
+        Entity::MagicItem => {
+            item_search::validate_magic_item_key(&s.id).map_err(|_| "selection_invalid")?;
+            MagicItemSearchQuery {
+                page: s.page.ok_or("selection_invalid")?,
+                ..MagicItemSearchQuery::default()
+            }
+            .validate()
+            .map_err(|_| "selection_invalid")
+        }
     }
 }
 
@@ -263,6 +275,12 @@ fn failure(error: &(dyn Error + 'static)) -> &'static str {
             return "unsupported_contract";
         }
         if matches!(
+            error.downcast_ref::<feat::FeatError>(),
+            Some(feat::FeatError::MissingRecord)
+        ) {
+            return "record_not_found";
+        }
+        if matches!(
             error.downcast_ref::<book::BookError>(),
             Some(book::BookError::TimedOut)
         ) || matches!(
@@ -290,8 +308,8 @@ fn failure(error: &(dyn Error + 'static)) -> &'static str {
             error.downcast_ref::<spell::SpellError>(),
             Some(spell::SpellError::TimedOut)
         ) || matches!(
-            error.downcast_ref::<item_catalog::ItemError>(),
-            Some(item_catalog::ItemError::TimedOut)
+            error.downcast_ref::<item_search::SearchError>(),
+            Some(item_search::SearchError::TimedOut)
         ) {
             return "timed_out";
         }
@@ -372,7 +390,7 @@ async fn operation(
             .await
             .map(|_| ())
             .map_err(|e| failure(&e)),
-        (Entity::Monster, true) => monster::show(session, &s.id)
+        (Entity::Monster, true) => monster::show(session, &s.id, false)
             .await
             .map(|_| ())
             .map_err(|e| failure(&e)),
@@ -408,45 +426,34 @@ async fn operation(
             .await
             .map(|_| ())
             .map_err(|e| failure(&e)),
-        (Entity::Equipment, false) => item_catalog::list(
+        (Entity::Equipment, false) => item_search::equipment(
             session,
-            &ItemQuery {
+            &EquipmentSearchQuery {
                 page: s.page.ok_or("selection_invalid")?,
+                ..EquipmentSearchQuery::default()
             },
         )
         .await
         .map(|_| ())
         .map_err(|e| failure(&e)),
-        (Entity::Equipment, true) => item_catalog::show(
+        (Entity::Equipment, true) => item_search::show_equipment(session, &s.id)
+            .await
+            .map(|_| ())
+            .map_err(|e| failure(&e)),
+        (Entity::MagicItem, false) => item_search::magic_items(
             session,
-            &ItemSelection {
-                id: s.id.clone(),
+            &MagicItemSearchQuery {
                 page: s.page.ok_or("selection_invalid")?,
+                ..MagicItemSearchQuery::default()
             },
         )
         .await
         .map(|_| ())
         .map_err(|e| failure(&e)),
-        (Entity::MagicItem, false) => item_catalog::list_magic_items(
-            session,
-            &MagicItemQuery {
-                page: s.page.ok_or("selection_invalid")?,
-                ..MagicItemQuery::default()
-            },
-        )
-        .await
-        .map(|_| ())
-        .map_err(|e| failure(&e)),
-        (Entity::MagicItem, true) => item_catalog::show_magic_item(
-            session,
-            &ItemSelection {
-                id: s.id.clone(),
-                page: s.page.ok_or("selection_invalid")?,
-            },
-        )
-        .await
-        .map(|_| ())
-        .map_err(|e| failure(&e)),
+        (Entity::MagicItem, true) => item_search::show_magic_item(session, &s.id)
+            .await
+            .map(|_| ())
+            .map_err(|e| failure(&e)),
     }
 }
 
@@ -587,11 +594,21 @@ fn selection_contexts_are_strict() {
 /// Rejects noncanonical IDs and unbounded query/page selectors before requests.
 #[test]
 fn invalid_selections_fail_locally() {
-    let item: Selection = serde_json::from_str(r#"{"id":"1:2","page":0}"#).expect("synthetic JSON");
+    let item: Selection = serde_json::from_str(r#"{"id":"1","page":0}"#).expect("synthetic JSON");
     assert!(validate_selection(Entity::Equipment, &item).is_err());
+    let item: Selection = serde_json::from_str(r#"{"id":"1:2","page":1}"#).expect("synthetic JSON");
+    assert!(validate_selection(Entity::MagicItem, &item).is_err());
+    let item: Selection =
+        serde_json::from_str(r#"{"id":"1-example","page":1}"#).expect("synthetic JSON");
+    assert!(validate_selection(Entity::Equipment, &item).is_ok());
+    let item: Selection = serde_json::from_str(r#"{"id":"1","page":1}"#).expect("synthetic JSON");
+    assert!(validate_selection(Entity::MagicItem, &item).is_ok());
     let monster: Selection =
         serde_json::from_str(r#"{"id":"1","query":{"page":0}}"#).expect("synthetic JSON");
     assert!(validate_selection(Entity::Monster, &monster).is_err());
+    let monster: Selection =
+        serde_json::from_str(r#"{"id":"1","query":{"skip":0,"take":10}}"#).expect("synthetic JSON");
+    assert!(validate_selection(Entity::Monster, &monster).is_ok());
     let spell: Selection = serde_json::from_str(r#"{"id":"https://example.invalid/private"}"#)
         .expect("synthetic JSON");
     assert!(validate_selection(Entity::Spell, &spell).is_err());
@@ -613,7 +630,8 @@ fn entity_failure_reasons_keep_denials_and_deadlines() {
     );
     assert_eq!(failure(&monster::MonsterError::TimedOut), "timed_out");
     assert_eq!(failure(&library::LibraryError::TimedOut), "timed_out");
-    assert_eq!(failure(&item_catalog::ItemError::TimedOut), "timed_out");
+    assert_eq!(failure(&item_search::SearchError::TimedOut), "timed_out");
+    assert_eq!(failure(&feat::FeatError::MissingRecord), "record_not_found");
 }
 
 /// Checks the exact UTF-8 boundary, missing full scope, and duplicate query fields.

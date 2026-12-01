@@ -276,13 +276,20 @@ fn selected(value: Value, id: &str, sources: &HashSet<u64>) -> Result<Value, Fea
                     .to_string(),
             ),
         };
-        let link = source_url(
-            &numeric.to_string(),
-            row["moreDetailsUrl"]
-                .as_str()
-                .ok_or(FeatError::InvalidResponse)?,
-        )?;
-        if numeric.to_string() == id {
+        let row_id = numeric.to_string();
+        let selected = row_id == id;
+        let display_url = row["moreDetailsUrl"]
+            .as_str()
+            .ok_or(FeatError::InvalidResponse)?;
+        let link = match source_url(&row_id, display_url) {
+            Ok(link) => link,
+            Err(error) if !selected => {
+                let parent_id = parent.as_deref().ok_or(error)?;
+                source_url(parent_id, display_url)?
+            }
+            Err(error) => return Err(error),
+        };
+        if selected {
             result = Some(
                 json!({"id":id,"name":name,"source_url":link,"sources":references,
                 "is_repeatable":repeatable,"repeatable_parent_id":parent,"raw":row}),

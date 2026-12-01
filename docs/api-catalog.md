@@ -312,7 +312,7 @@ These are not approved bulk-content extraction contracts.
 |----|---------|------|--------------------------------|
 | RULE-01 | CHAR | `/game-data/classes` | Implemented metadata-only GET with `sharingSetting=2`; Browser evidence; no rules-text grant |
 | RULE-02 | CHAR | `/game-data/subclasses` | Implemented metadata-only GET with `sharingSetting=2&baseClassId={id}`; parent-scoped; Browser evidence |
-| RULE-03 | CHAR | `/game-data/backgrounds` | Fresh bearer GET with `sharingSetting=2`; show selects a checked raw definition; observed 85-record response exceeds unchanged 1 MiB production cap; [contract](#background-read-contract) |
+| RULE-03 | CHAR | `/game-data/backgrounds` | Fresh bearer GET with `sharingSetting=2`; show selects a checked raw definition; [contract](#background-read-contract) |
 | RULE-04 | CHAR | `/game-data/races` | Candidate collection for selected species detail; see [species contract](#species-browse-and-detail-contract) |
 | RULE-05 | CHAR | `/game-data/feats` | Fresh bounded bearer GET; show returns one checked raw definition; [status](#feat-browse-and-detail-status) |
 | RULE-06 | CHAR | `/game-data/spells` | Character-eligible spells; standalone coverage not proven |
@@ -403,18 +403,19 @@ IDs must exist in the same response's form. Unknown paging is unsupported.
 No background page, skip, take, or API filter is invented.
 
 Local bounds are 1,000 raw rows/definitions, 1,000 references per definition,
-1 MiB response/result, and 30/60 seconds for list/show. Both adapters share
-these bounds and typed failures. The observed 1,160,568-byte collection
-**fails** the production cap with `BodyTooLarge`, even if the selected record
-would fit. No limit increase, truncation, automatic continuation, rules engine,
-bulk output, or cache is added. No metadata-only show fallback is used.
+2 MiB for the show collection, 1 MiB for other responses and compact results,
+and 30/60 seconds for list/show. Both adapters share these bounds and typed
+failures. The observed 1,160,568-byte collection exceeded the former 1 MiB
+cap. A later focused live background list and detail check passed.
+No truncation, automatic continuation, rules engine, bulk output, cache, or
+metadata-only show fallback is added.
 The [CLI contract](cli.md#background-metadata-and-selected-detail) and
 [MCP contract](mcp.md#background_list-and-background_show) specify the inputs.
 
 Website links/options and source IDs are not access grants. One checked website
 detail page does not establish general collection access or full website text.
-Native compatibility, native account acceptance, website/API identity coverage,
-and real sharing remain unverified.
+Wider native compatibility, website/API identity coverage, and real sharing
+remain unverified.
 
 ### Feat browse and detail status
 
@@ -444,11 +445,16 @@ The fixed request is
 `GET /character/v5/game-data/feats?sharingSetting=2`. The core validates public
 configuration, a numeric collection ID, true `success`, string `message`,
 array `data`, null `pagination`, unique positive row IDs, valid names,
-configured source references, and canonical ID-matching display links.
+configured source references, and canonical display links. A selected row's
+link must match its own ID. An unselected row may instead link to its declared
+`repeatableParentId`; the parent need not appear in the collection.
 Unexpected access fields/maps fail closed. Only the selected row is returned,
 with unknown raw/source extensions and optional repeatable-parent metadata.
 Missing optional repeatable flags remain null. Definitions are not grouped,
 interpreted, or traversed. Source IDs do not imply ownership or sharing.
+An approved redacted check found 17 parent links on other rows. Twelve parents
+were present with matching links, and five were absent. This does not establish
+access to those parent definitions.
 
 Detail limits remain 1,000 definitions/references, 1 MiB source/result, and
 60 seconds. There is no partial collection, selected-ID query, guessed detail
@@ -477,11 +483,13 @@ client unwraps a character-service `data` envelope. Show requires the `id`,
 `success`, `message`, array `data`, and null `pagination` fields. If present,
 `totalCount` must match the array length. It returns the unchanged selected
 record, including unknown fields, and does not request the displayed website
-link. Denial, malformed or incomplete collections, unsupported access maps,
-missing IDs, and limits fail without partial output.
+link. Repeated IDs are accepted only when each repeated row has a distinct
+positive `entityRaceTypeId`. A selected ID that matches multiple rows still
+fails as ambiguous. Denial, malformed or incomplete collections, unsupported
+access maps, missing IDs, and limits fail without partial output.
 
-The detail collection and canonical result are each limited to 1 MiB, the
-collection to 1,000 records, and show to 60 seconds. Browser evidence confirms
+The detail collection is limited to 2 MiB and 1,000 records. The canonical
+result is limited to 1 MiB, and show to 60 seconds. Browser evidence confirms
 the public page structure only. The detail route and basic field names have
 client/candidate evidence; live response shape, completeness, access
 semantics, native compatibility, and account acceptance remain unverified.

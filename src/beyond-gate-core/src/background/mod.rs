@@ -2,7 +2,7 @@
 //!
 //! Show selects from a fresh complete collection, not a guessed detail route.
 //! Returned definitions and source IDs grant no subsequent reads or ownership.
-//! The 1 MiB transport cap is unchanged; oversized collections fail explicitly.
+//! The collection has a 2 MiB transport cap; selected results remain within 1 MiB.
 
 #[cfg(any(test, feature = "session-fixture"))]
 pub mod fixture;
@@ -147,7 +147,7 @@ pub async fn list(session: &Session, query: &BackgroundQuery) -> Result<Value, B
 ///
 /// The first-party background reader returns definitions directly, without the
 /// monster access map. HTTP denial stays a denial; no ownership is inferred.
-/// A collection larger than the existing 1 MiB transport limit fails, even when
+/// A collection larger than the 2 MiB transport limit fails, even when
 /// the selected record alone would fit. No guessed selected-ID filter is sent.
 ///
 /// # Errors
@@ -172,7 +172,7 @@ pub async fn show(session: &Session, id: &str) -> Result<Value, BackgroundError>
         let (client, origin) = source_client(&session, SERVICE)?;
         let response = session
             .get_json(
-                &client,
+                &client.for_collection_response(),
                 &format!("{origin}/character/v5/game-data/backgrounds?sharingSetting=2"),
             )
             .await

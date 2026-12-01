@@ -193,7 +193,9 @@ The [feat core tests](../src/beyond-gate-core/src/feat/tests.rs) use invented
 records and owned loopback sources. They check metadata, single prerequisite
 selectors, repeated option IDs, form echoes, explicit empty results, duplicate
 names, unchanged raw/source extensions, repeatable parents, and exact count/byte
-limits. Invalid, denied, rejected/expired, missing, malformed, incomplete,
+limits. A selected link must match its row. An unselected row can use a
+canonical link to its declared repeatable parent, even when that parent is
+absent. Invalid, denied, rejected/expired, missing, malformed, incomplete,
 conflicting, unsupported, and over-limit cases remain separate.
 Wire checks enforce cookie-only website reads and bearer-only synthetic
 collection reads. Cancellation does not retry or follow another route.
@@ -217,6 +219,14 @@ bearer collection response under 1 MiB. It did not retain raw response data.
 The live collection shape supports the same bounded selected-record contract
 as Backgrounds. Native CLI/MCP acceptance and broader sharing coverage remain
 unverified. Offline checks do not authorize live reads.
+An approved redacted feat diagnostic found 17 parent links on unselected rows.
+Twelve parents were present with matching links, and five were absent. No
+selected feat link mismatch was observed. A subsequent focused live check
+passed feat list but failed feat detail with the sanitized `read_failed` result.
+A subsequent diagnostic confirmed that the selected ID was absent from the
+checked collection. This does not establish that it is absent from the website.
+A later approved collection check selected a different ID. A focused live core
+check then passed both feat list and detail.
 
 ## Spell synthetic checks
 
@@ -428,8 +438,8 @@ pwsh -NoProfile -File .\scripts\cargo.ps1 test -p beyond-gate-mcp --test session
 
 The [browser evidence](api-survey.md#authenticated-background-response-limit)
 does not establish native CLI/MCP acceptance or sharing. The observed
-1,160,568-byte collection exceeds the unchanged production 1 MiB cap.
-Synthetic success does not imply live show acceptance for that response.
+1,160,568-byte collection exceeded the former 1 MiB cap. A focused live core
+check later passed with the revised 2 MiB collection cap.
 No live credentials or proprietary text are part of offline checks.
 
 ### Monster page and detail checks
@@ -1605,14 +1615,17 @@ Use the book ID and class/subclass IDs from their existing metadata. Character,
 campaign, monster, background, feat, and species IDs are canonical positive
 numbers. A spell ID is its full numeric website slug, such as the synthetic
 `1-example-spell`. Subclasses require the explicit `parent_id`; the runner does
-not scan other parents. Equipment and magic items require their full
-`definitionKey` in `entityTypeId:id` form and an explicit one-based `page`.
-That page selects one mixed API source page of at most 100 rows.
+not scan other parents. Equipment and magic items use a numeric website ID or
+complete website slug and an explicit one-based listing `page`. Get the slug
+from the corresponding CLI list JSON. A numeric equipment ID must appear on
+the selected listing page because the list replaces the local ID-to-slug index.
+The item checks use the same website readers as CLI and MCP.
 
 Monster, background, feat, and spell `query` objects use their existing production
-query schemas. Monster and spell lists use one explicit page; their default is 1.
-The selected detail need not appear in that list. Item detail remains scoped
-to its selected source page. No continuation is followed automatically.
+query schemas. Monster lists use `skip` and `take`; spell lists use `page`.
+The default monster batch is `skip: 0, take: 10`; the default spell page is 1.
+The selected detail need not appear in that list, except for numeric equipment
+IDs. No continuation is followed automatically.
 
 ### Approved requests and limits
 
@@ -1627,11 +1640,11 @@ The fixed destinations are:
 | Character | `character-service.dndbeyond.com/character/v5/characters/list?userId={accountId}` and `/character/v5/character/{id}?includeCustomItems=true` |
 | Campaign | `www.dndbeyond.com/api/campaign/stt/user-campaigns` and `/api/campaign/stt/active-short-characters/{id}` |
 | Class/subclass | `character-service.dndbeyond.com/character/v5/game-data/classes?sharingSetting=2` and `/character/v5/game-data/subclasses?sharingSetting=2&baseClassId={parent}` |
-| Monster | `www.dndbeyond.com/monsters` with the selected website query, `monster-service.dndbeyond.com/v1/Monster` with selected IDs, and `/v1/Monster/{id}` |
+| Monster | `monster-service.dndbeyond.com/v1/Monster` with the selected JSON query, `/v1/Monster/{id}`, and public configuration for resolved detail |
 | Background/feat | `www.dndbeyond.com/backgrounds`, `/feats`, and the corresponding `character-service.dndbeyond.com/character/v5/game-data/backgrounds` or `/feats` collection with `sharingSetting=2` |
 | Species | `www.dndbeyond.com/species` and `character-service.dndbeyond.com/character/v5/game-data/races` |
 | Spell | `www.dndbeyond.com/spells` with the selected website query and `/spells/{slug}` |
-| Equipment/magic item | `character-service.dndbeyond.com/character/v5.1/game-data/items?sharingSetting=2&page={zeroBased}&pageSize=100` |
+| Equipment/magic item | `www.dndbeyond.com/equipment` and `/magic-items` listings and their selected detail pages; numeric magic-item lookup also uses its tooltip and one name-filtered listing |
 
 The reviewed worst-case attempt budgets include public reads and possible
 session exchanges. Shared session reuse can reduce actual attempts.
@@ -1643,21 +1656,21 @@ session exchanges. Shared session reuse can reduce actual attempts.
 | Campaign | 2 | 4 | 6 |
 | Class | 3 | 3 | 6 |
 | Subclass, selected parent | 5 | 5 | 10 |
-| Monster | 4 | 2 | 6 |
+| Monster | 3 | 3 | 6 |
 | Background | 2 | 3 | 5 |
 | Feat | 2 | 3 | 5 |
 | Species | 2 | 2 | 4 |
 | Spell | 2 | 2 | 4 |
 | Equipment | 3 | 3 | 6 |
-| Magic item | 3 | 3 | 6 |
+| Magic item | 2 | 4 | 6 |
 | **Total** | | | **74** |
 
 Book detail means outline only, not section text. Class/subclass detail remains
 metadata-only. Campaign detail includes its selected active roster.
 Collection-backed detail readers can download one bounded collection before
-selecting the record. Existing byte, row, access, and URL limits remain unchanged.
-For example, the observed background collection can exceed the production
-1 MiB response cap. That failure is not permission to raise the cap.
+selecting the record. Background and species collections have a 2 MiB input cap.
+Other response limits, result limits, row limits, access, and URL checks remain unchanged.
+Equipment listing replaces the local public ID-to-slug hint index.
 
 The sequence stops at the first error, denial, rate limit, timeout, or unsupported
 contract. Later cases are blocked, never passed. There are no automatic retries,
@@ -1665,7 +1678,8 @@ redirects, proxies, browser operations, or pagination. The sequence deadline is
 600 seconds; the child timeout is 610 seconds with a 620-second outer deadline.
 Captured child output is limited to 16 KiB. Production request limits remain
 five seconds for connection and 15 seconds per request; exchanges are capped at
-64 KiB and ordinary responses at 1 MiB.
+64 KiB, ordinary responses at 1 MiB, and the two selected collection responses
+at 2 MiB.
 
 ### Run the selected scope
 
@@ -1713,8 +1727,24 @@ pwsh -NoProfile -File .\scripts\cargo.ps1 test -p beyond-gate-core `
 Ordinary Rust tests leave the live and selection-preflight cases ignored.
 Synthetic tests check strict selection input, exact limits, failure stops,
 timeouts, protocol validation, one-process execution, input order, and cleanup.
-Broader live entity acceptance remains unverified. The earlier user-reported
-library success does not authorize or validate these additional requests.
+One approved full run stopped at the background detail response limit after
+13 cases passed. Separate approved runs checked the remaining families. Across
+these runs, 20 distinct cases passed. Background and species details exceeded
+the response limit, feat detail returned an invalid response, and magic-item
+detail rejected a redirect. That run did not pass full live entity coverage. A later
+focused run passed background list and detail with the revised collection
+limit. Feat list passed, but feat detail failed with `read_failed`; the run
+stopped before species. A later focused run passed feat list and detail and
+species list, but species detail failed with `read_failed`. A redacted diagnostic found ten
+repeated ID groups with different type IDs; the selected ID was among them.
+The reader now permits distinct positive types on other records but rejects an
+ambiguous selection. A subsequent focused live core check passed species list
+and detail with a different unique ID. A different magic-item detail check
+failed with `authenticated_read_failed`. A later bounded CLI check passed a
+fresh magic-item list and selected detail for Akmon, then updated the local
+selection. A subsequent approved full run passed all 24 core-reader cases
+with the updated selections. These checks do not verify CLI/MCP process output
+or access to other selections.
 
 ## Offline Pester contracts
 
@@ -1791,7 +1821,7 @@ Discovery and block failures produce a fixed infrastructure failure.
 Native and file cleanup failures retain their fixed infrastructure case names.
 No raw exception message enters the report.
 
-The current contracts selection reports 224 passed, 130 blocked live cases,
+The current contracts selection reports 242 passed, 144 blocked live cases,
 and four not-applicable native cases. It returns exit 0 and
 `full_coverage: false`. Full selection returns nonzero while any required
 prerequisite is blocked. The live request budget stays zero on all platforms.

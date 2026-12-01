@@ -26,6 +26,28 @@ fn envelope(records: Vec<Value>) -> Value {
     json!({"id":0,"success":true,"message":"","data":records,"pagination":null})
 }
 
+/// Reads a complete large collection without increasing the selected result.
+#[tokio::test]
+async fn selected_species_accepts_large_collection() {
+    let session = fixture::session(Scenario::LargeCollection).expect("synthetic session");
+    let value = show(&session, "17").await.expect("selected species");
+    assert_eq!(value["id"], "17");
+    assert!(serde_json::to_vec(&value).expect("result").len() < MAX_RESULT_BYTES);
+    assert_eq!(fixture::requested_routes(&session), [COLLECTION]);
+}
+
+/// Allows distinct unselected types without selecting an ambiguous identity.
+#[tokio::test]
+async fn distinct_types_do_not_resolve_an_ambiguous_selected_id() {
+    let session = fixture::session(Scenario::DistinctTypes).expect("synthetic session");
+    let selected = show(&session, "17").await.expect("unambiguous species");
+    assert_eq!(selected["id"], "17");
+    assert!(matches!(
+        show(&session, "18").await,
+        Err(SpeciesError::ConflictingIdentity)
+    ));
+}
+
 /// Lists return website metadata while show preserves the complete selected record.
 #[tokio::test]
 async fn successful_reads_preserve_variant_and_unknown_fields() {
@@ -259,6 +281,32 @@ fn malformed_and_unsupported_records_fail() {
         parse_collection(json!({"id":0,"data": [], "success": true, "message":"",
             "pagination": null, "accessType": {}})),
         Err(SpeciesError::UnsupportedOperation)
+    ));
+}
+
+/// Rejects duplicates unless every repeated ID has a distinct positive type ID.
+#[test]
+fn repeated_ids_require_distinct_valid_types() {
+    let first = record(17, "Invented Origin", false, false);
+    let mut second = record(17, "Invented Other", false, false);
+    second["entityRaceTypeId"] = json!(5);
+    assert!(parse_collection(envelope(vec![first.clone(), second.clone()])).is_ok());
+    for type_id in [json!(4), json!(0), json!(null), json!("5")] {
+        second["entityRaceTypeId"] = type_id;
+        assert!(matches!(
+            parse_collection(envelope(vec![first.clone(), second.clone()])),
+            Err(SpeciesError::ConflictingIdentity)
+        ));
+    }
+    let mut untyped = first.clone();
+    untyped
+        .as_object_mut()
+        .expect("record")
+        .remove("entityRaceTypeId");
+    second["entityRaceTypeId"] = json!(5);
+    assert!(matches!(
+        parse_collection(envelope(vec![untyped, second])),
+        Err(SpeciesError::ConflictingIdentity)
     ));
 }
 

@@ -22,8 +22,8 @@ and live global traversal remain unverified.
 Code 4 denies detail; unverified numeric codes, including 2 and 3, are unsupported
 for detail. Successful native monster acceptance remains unverified.
 `background_list` returns website-filtered metadata. `background_show` selects
-one raw definition from a fresh complete collection. The observed live collection
-exceeds the unchanged 1 MiB cap and fails explicitly; native acceptance has not run.
+one raw definition from a fresh complete collection. A prior live collection
+exceeded the former 1 MiB cap. A focused live core check passed with the revised cap.
 `feat_list` returns bounded website metadata. `feat_show` selects one checked
 raw definition from a fresh bounded bearer collection.
 
@@ -368,6 +368,8 @@ source configuration and one fixed protected collection, then returns only the
 selected row after the complete response passes validation. A tool error uses
 `isError: true`; no sample or empty success is returned. The selected record
 preserves unknown `raw` and source fields, repeatable flags, and parent IDs.
+The selected link must match its ID. Other rows may use a canonical link to
+their declared repeatable parent, even if the parent is not in the collection.
 No rules engine, parent traversal, ownership inference, or detail fallback is
 implemented. See the [source status](api-catalog.md#feat-browse-and-detail-status).
 
@@ -406,10 +408,11 @@ selected-ID API filter. The first-party reader returns definitions directly
 without a monster access map. Unexpected access fields are unsupported.
 No ownership, source-book access, or later read grant is inferred.
 
-Bounds are 1,000 raw rows/definitions, 1,000 references per definition, 1 MiB
-response/result, and 30/60 seconds for list/show. **The observed live collection
-was 1,160,568 bytes, so show rejects it with `BodyTooLarge` under the unchanged
-production cap.** There is no truncation, automatic continuation, cache,
+Bounds are 1,000 raw rows/definitions, 1,000 references per definition, 2 MiB
+for the show collection, 1 MiB for other responses and compact results, and
+30/60 seconds for list/show. The observed 1,160,568-byte collection exceeded
+the former 1 MiB cap. A later focused live core check passed. There is no
+truncation, automatic continuation, cache,
 partial output, or metadata-only show fallback.
 Denied, rejected/expired, missing, malformed, incomplete, unsupported, and
 limit failures produce tool errors, not empty success results.
@@ -594,12 +597,15 @@ not infer a server-side filter or paging request. Show adds the unchanged
 `/character/v5/game-data/races` collection read. It does not request the
 displayed website link.
 
-Missing or malformed page structure, duplicate IDs, denied reads, unsupported
-paging, and exceeded limits return tool errors without partial data. Browser
+Repeated collection IDs require distinct positive `entityRaceTypeId` values.
+A selected ID matching multiple records fails as ambiguous. Missing or
+malformed page structure, conflicting IDs, denied reads, unsupported paging,
+and exceeded limits return tool errors without partial data. Browser
 evidence confirms the public page structure only. Detail access, complete
 collection coverage, native compatibility, and the required null pagination
-field remain unverified. The shared core caps each result at 1 MiB and 1,000
-entries; list has a 30-second deadline and show has a 60-second deadline. See
+field remain unverified. The show collection cap is 2 MiB. The shared core caps
+other responses and each result at 1 MiB and 1,000 entries; list has a 30-second
+deadline and show has a 60-second deadline. See
 the [API survey](api-survey.md#species-and-legacy-race-candidate) and
 [CLI contract](cli.md#species-metadata-and-selected-detail).
 

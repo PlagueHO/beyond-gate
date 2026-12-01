@@ -4,11 +4,11 @@
   "campaign": { "id": "REPLACE_CAMPAIGN_ID" },
   "class": { "id": "REPLACE_CLASS_ID" },
   "subclass": { "id": "REPLACE_SUBCLASS_ID", "parent_id": "REPLACE_PARENT_CLASS_ID" },
-  "monster": { "id": "REPLACE_MONSTER_ID", "query": { "page": 1 } },
+  "monster": { "id": "REPLACE_MONSTER_ID", "query": { "skip": 0, "take": 10 } },
   "background": { "id": "REPLACE_BACKGROUND_ID", "query": {} },
   "feat": { "id": "REPLACE_FEAT_ID", "query": {} },
   "species": { "id": "REPLACE_SPECIES_ID" },
   "spell": { "id": "REPLACE_NUMERIC_ID_AND_SLUG", "query": { "page": 1 } },
-  "equipment": { "id": "REPLACE_DEFINITION_KEY", "page": 1 },
-  "magic_item": { "id": "REPLACE_DEFINITION_KEY", "page": 1 }
+  "equipment": { "id": "REPLACE_EQUIPMENT_SLUG", "page": 1 },
+  "magic_item": { "id": "REPLACE_MAGIC_ITEM_SLUG", "page": 1 }
 }

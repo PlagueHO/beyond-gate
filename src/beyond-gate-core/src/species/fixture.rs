@@ -37,10 +37,14 @@ pub enum Scenario {
     Unsupported,
     /// The raw collection repeats an identity.
     Duplicate,
+    /// Two unselected records share an ID but have distinct type IDs.
+    DistinctTypes,
     /// The raw collection exceeds the record limit.
     TooManyRecords,
-    /// The response body exceeds the shared HTTP transport limit.
+    /// The response body exceeds its transport limit.
     Oversized,
+    /// Collection exceeds 1 MiB while its selected record remains small.
+    LargeCollection,
     /// Leaves the protected route waiting until its owner is dropped.
     Waiting,
 }
@@ -111,6 +115,16 @@ fn response(scenario: Scenario) -> String {
                 record(17, "Invented Legacy", "Invented Legacy", true, false)]
         })
         .to_string(),
+        Scenario::DistinctTypes => {
+            let first = record(18, "Invented Coastal Origin", "Invented Origin", false, true);
+            let mut second = first.clone();
+            second["entityRaceTypeId"] = json!(5);
+            json!({
+                "id":0,"success":true,"message":"","pagination":null,
+                "data":[record(17, "Invented Origin", "Invented Origin", false, false), first, second]
+            })
+            .to_string()
+        }
         Scenario::TooManyRecords => json!({
             "id":0,"success":true,"message":"","pagination":null,
             "data":(1..=super::MAX_RECORDS + 1)
@@ -118,7 +132,16 @@ fn response(scenario: Scenario) -> String {
                 .collect::<Vec<_>>()
         })
         .to_string(),
-        Scenario::Oversized => " ".repeat(1024 * 1024 + 1),
+        Scenario::Oversized => " ".repeat(2 * 1024 * 1024 + 1),
+        Scenario::LargeCollection => {
+            let mut body = json!({
+                "id":0,"success":true,"message":"","pagination":null,
+                "data":[record(17, "Invented Origin", "Invented Origin", false, false)]
+            })
+            .to_string();
+            body.push_str(&" ".repeat(1024 * 1024));
+            body
+        }
         _ => json!({
             "id":0,"success":true,"message":"","pagination":null,
             "data":[
