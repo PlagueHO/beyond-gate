@@ -789,10 +789,10 @@ results. Exact live operations must still be defined before execution.
 ### Pairing implementation boundary
 
 The [pairing module](../src/beyond-gate-core/src/auth/handoff/pairing.rs) now uses
-pinned `snow` 0.10.0 with the fixed
+pinned `snow` 0.10.3 with the fixed
 `Noise_NNpsk0_25519_ChaChaPoly_SHA256` pattern and a versioned application
 prologue. See the [Noise specification](https://noiseprotocol.org/noise.html#pre-shared-symmetric-keys)
-and [`snow` API](https://docs.rs/snow/0.10.0/snow/struct.Builder.html).
+and [`snow` API](https://docs.rs/snow/0.10.3/snow/struct.Builder.html).
 The selected features enable Curve25519, ChaChaPoly, SHA-256, and OS randomness.
 Neither caller nor peer can select a different protocol or weaker algorithm.
 No repository unsafe code or new product runtime is added.
