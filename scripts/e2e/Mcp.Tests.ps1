@@ -59,7 +59,7 @@ Describe 'MCP <Mode> contracts' -ForEach $modes -Tag 'Contracts', 'Mcp' {
             $expectedTools = @($inventory.reads.tool) + $inventory.session_validation.tool
             ($names -join ',') | Should -BeExactly (($expectedTools | Sort-Object) -join ',')
             foreach ($tool in $response.result.tools) {
-                $tool.annotations.readOnlyHint | Should -BeTrue
+                $tool.annotations.readOnlyHint | Should -Be ($tool.name -cnotin @('equipment_list', 'equipment_search'))
                 $tool.annotations.destructiveHint | Should -BeFalse
                 $tool.inputSchema.additionalProperties | Should -BeFalse
                 $read = (@($inventory.reads) + $inventory.session_validation) | Where-Object tool -CEQ $tool.name
