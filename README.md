@@ -313,10 +313,10 @@ selected routes. Full live filter enforcement, native monster account acceptance
 larger batches, and owned/shared behavior remain unverified.
 Background commands use observed website filters for metadata and select one
 unchanged raw definition from a fresh complete authenticated collection.
-No ownership or monster access code is inferred. The observed live collection
-exceeds the unchanged 1 MiB transport cap, so show rejects it explicitly.
-Native background compatibility, account acceptance, and sharing remain
-unverified. See the [background contract](docs/cli.md#background-metadata-and-selected-detail).
+No ownership or monster access code is inferred. The collection has a 2 MiB
+transport cap; the selected result retains its 1 MiB limit. One selected live
+core read passed. Native CLI/MCP compatibility and sharing remain unverified.
+See the [background contract](docs/cli.md#background-metadata-and-selected-detail).
 See [output contracts](docs/cli.md#output-contracts) for table, JSON, and TSV
 fields, escaping, source attribution, and bounded explicit continuation.
 

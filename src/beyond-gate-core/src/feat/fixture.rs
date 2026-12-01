@@ -21,6 +21,8 @@ use std::{
 pub enum Scenario {
     /// Duplicate names, repeatable parent/child metadata, and unknown raw fields.
     Normal,
+    /// An unselected child links to its declared repeatable parent.
+    ParentLink,
     /// An explicit empty listing and a complete empty collection.
     Empty,
     /// HTTP 403 denies a protected read.
@@ -223,6 +225,7 @@ fn reply(scenario: Scenario, route: &str) -> (u16, String) {
         Scenario::Malformed => response = json!({}),
         Scenario::Incomplete => response["pagination"] = json!({"next":"unverified"}),
         Scenario::InvalidSource => response["data"][1]["sources"][0]["sourceId"] = json!(999),
+        Scenario::ParentLink => response["data"][1]["moreDetailsUrl"] = json!("/feats/17-invented"),
         Scenario::Unsupported => response["accessTypes"] = json!({"17":1}),
         _ => {}
     }

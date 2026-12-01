@@ -22,6 +22,22 @@ fn html_request(id: &str) -> Request {
     }
 }
 
+/// Reads a complete large collection without increasing the selected result.
+#[tokio::test]
+async fn selected_background_accepts_large_collection() {
+    let session = fixture::session(Scenario::LargeCollection).expect("fixture");
+    let value = show(&session, "17").await.expect("selected background");
+    assert_eq!(value["raw"], fixture::record(17));
+    assert!(serde_json::to_vec(&value).expect("result").len() < MAX_RESULT_BYTES);
+    assert_eq!(
+        fixture::routes(&session),
+        [
+            "/api/config/json",
+            "/character/v5/game-data/backgrounds?sharingSetting=2",
+        ]
+    );
+}
+
 /// Reads exactly one selected cookie page after the existing checked collection.
 #[tokio::test]
 async fn selected_html_preserves_raw_and_excludes_unrelated_content() {
@@ -246,6 +262,7 @@ async fn source_failures_are_not_successful_empty_results() {
         (Scenario::Rejected, "session_rejected"),
         (Scenario::Expired, "session_expired"),
         (Scenario::Oversized, "BodyTooLarge"),
+        (Scenario::OversizedConfig, "BodyTooLarge"),
         (Scenario::Malformed, "invalid background response"),
         (Scenario::Incomplete, "not complete"),
         (Scenario::Duplicate, "conflicting"),

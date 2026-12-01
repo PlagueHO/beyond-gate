@@ -247,6 +247,12 @@ impl HttpClient {
         )
     }
 
+    /// Bounds the two approved complete collection responses to 2 MiB.
+    pub(crate) fn for_collection_response(mut self) -> Self {
+        self.policy.bytes = 2 * 1024 * 1024;
+        self
+    }
+
     /// Validates configuration and keeps the loopback HTTP exception test-only.
     fn build(
         allowed_origins: &[&str],

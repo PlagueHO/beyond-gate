@@ -41,7 +41,7 @@ followed. No further account reads ran.
 | Equipment/magic-item page | All 100 raw rows had string `description`; none had `moreDetailsUrl`, `url`, or `sourceUrl`. API attribution is not a detail-page link |
 | Character raw definitions | Background, class, class-feature, subclass, subclass-feature, and feat definitions supplied `moreDetailsUrl`; readonly URL had an unsupported origin |
 | Campaign | No supported semantic page link was established; participant character routes were not fetched |
-| Species | The selected collection failed; the query with common sharing context exceeded the unchanged 1 MiB cap. Modern and legacy public selected pages returned 303 |
+| Species | The selected collection failed; the query with common sharing context exceeded the then-current 1 MiB cap. Modern and legacy public selected pages returned 303 |
 | Monster | Selected public pages returned 303; the checked raw detail read denied access with code 4. No positive selected HTML layout was established |
 
 The implementation uses only the established background, feat, and class layouts
@@ -917,9 +917,9 @@ access map is invented. An unexpected access field is unsupported; HTTP denial
 returns no content. This is selection from the returned source collection,
 not a claim of full website detail or source-book coverage.
 
-The whole observed collection exceeds the unchanged production 1 MiB transport
-limit. Production show therefore fails explicitly with `BodyTooLarge` for that
-response. It does not raise the limit, truncate, cache, or return partial data.
+The whole observed collection exceeded the former 1 MiB transport limit.
+Production show now permits up to 2 MiB for that collection. A focused live
+core check passed. It does not truncate, cache, or return partial data.
 No selected-ID API filter, separate detail route, or paging contract was
 verified. Native cookie compatibility, native show acceptance, website/API
 identity coverage, and owned/shared behavior remain unverified.

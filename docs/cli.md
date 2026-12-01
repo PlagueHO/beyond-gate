@@ -94,7 +94,7 @@ operation. The CLI does not infer a source URL from an identifier.
 | [`subclass list/show`](#class-and-subclass-metadata) | Browse subclasses with parent context | Windows/Linux; scoped or bounded global metadata |
 | [`species list/show`](#species-metadata-and-selected-detail) | Browse website metadata and selected raw detail | Windows/Linux; detail route is a candidate; live access unverified |
 | [`monster list/show`](#monster-pages-and-detail) | Read one metadata page or selected raw detail | Windows/Linux; raw detail requires verified access code 1 |
-| [`background list/show`](#background-metadata-and-selected-detail) | Browse metadata or select one raw definition | Windows/Linux; complete bounded source reads; live acceptance unverified |
+| [`background list/show`](#background-metadata-and-selected-detail) | Browse metadata or select one raw definition | Windows/Linux; complete bounded source reads; focused live core check passed |
 | [`feat list/show`](#feat-metadata-and-detail-status) | Browse feat metadata or select one raw definition | Windows/Linux; bounded protected collection |
 | [`equipment list/show`](#equipment-source-pages-and-raw-detail) | Website-filtered list and checked equipment HTML | Windows/Linux; numeric show uses last-result public hints |
 | [`equipment search`](#item-website-searches) | Search one website page with name, ranges, and source options | Windows/Linux; metadata only; native acceptance unverified |
@@ -479,6 +479,8 @@ definition with `id`, `name`, `source_url`, `sources`, `is_repeatable`,
 `repeatable_parent_id`, and unchanged `raw`. Unknown source extensions,
 prerequisites, and child fields survive. A missing selected ID means that it is
 absent from this checked collection. No ownership or sharing is inferred.
+The selected link must match its ID. Other rows may use a canonical link to
+their declared repeatable parent, even if the parent is not in the collection.
 
 The collection and selected result are limited to 1,000 definitions/references
 and 1 MiB; show has a 60-second deadline. An oversized collection fails even
@@ -542,10 +544,10 @@ above; structured show cells use compact JSON with the shared escaping rules.
 Padded tables are preflighted against 8 MiB before output.
 
 Local bounds are 1,000 raw rows/definitions, 1,000 references per definition,
-1 MiB per response and compact result, and 30/60 seconds for list/show.
-**The observed live collection was 1,160,568 bytes. Show rejects that response
-with `BodyTooLarge` under the unchanged 1 MiB cap.** It does not truncate,
-increase limits, cache content, or invent a server-side ID filter.
+2 MiB for the show collection, 1 MiB for other responses and compact results,
+and 30/60 seconds for list/show. The observed 1,160,568-byte collection
+exceeded the former 1 MiB cap. A later focused live core check passed.
+Show does not truncate, cache content, or invent a server-side ID filter.
 Denial, rejected/expired sessions, missing records, invalid input, malformed
 data, incomplete results, unsupported operations, and limits remain distinct.
 Local input errors exit 2; source/read errors exit 1. Errors leave stdout empty.
@@ -780,10 +782,13 @@ a table. Both commands support `--output` / `-o`, the `--format` alias, and
 Show reads the fixed `/character/v5/game-data/races` collection once and
 selects an ID from that fresh response. It does not request the displayed
 website link. The response must have a successful character-service envelope,
-an array `data`, and null `pagination`. Missing or malformed page structure,
-duplicate IDs, denied reads, unsupported paging, and over-limit results fail
-without partial output. The list has a 1,000-entry, 1 MiB, and 30-second limit.
-Show has a 1,000-record, 1 MiB response/result, and 60-second limit.
+an array `data`, and null `pagination`. Repeated collection IDs require distinct
+positive `entityRaceTypeId` values. A selected ID matching multiple records
+fails as ambiguous. Missing or malformed page structure, conflicting IDs,
+denied reads, unsupported paging, and over-limit results fail without partial
+output. The list has a 1,000-entry, 1 MiB, and 30-second limit.
+Show has a 1,000-record, 2 MiB collection response, 1 MiB result, and
+60-second limit.
 
 Browser evidence confirms the public page structure, not detail access. The
 candidate detail route still lacks live response and access evidence. See the

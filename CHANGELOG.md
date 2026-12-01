@@ -67,7 +67,9 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   production readers, a reviewed 74-attempt maximum, and first-failure stopping.
   Focused runs cannot claim full coverage. Reports exclude selected IDs and raw
   data. Offline tests cover selection, stops, timeout, one-process execution,
-  protocol safety, and cleanup. Broader live entity acceptance remains unverified.
+  protocol safety, and cleanup. Item checks now use the CLI/MCP website readers.
+  An approved full run passed all 24 core-reader cases with selected records.
+  This does not verify CLI/MCP process output or access to other selections.
 - A separate opt-in Pester live API suite for public configuration, session
   exchange, Web-catalog metadata, and ownership through the production Rust reader.
   Hidden or explicitly selected environment input remains process-only.
@@ -234,8 +236,8 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fresh complete checked collection and preserves source-reference extensions.
   Denied, expired/rejected, missing, malformed, incomplete, unsupported, and
   over-limit results fail without partial output. No ownership or monster
-  access code is inferred. The observed live collection exceeds the unchanged
-  1 MiB transport cap; show rejects that response explicitly. Native
+  access code is inferred. The observed live collection exceeded the former
+  1 MiB transport cap; the revised cap has not had a live check. Native
   compatibility, account acceptance, and real sharing remain unverified.
 - Bounded Windows monster reads through shared core operations, CLI
   `monster list/show`, and MCP `monster_list`/`monster_show`.
@@ -597,6 +599,17 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Species show permits repeated collection IDs with distinct positive type IDs.
+  An ID that selects multiple records still fails; no variant or access is guessed.
+  A redacted live diagnostic found this pattern. A focused live core list and
+  detail check passed with a different unique ID.
+- Feat show accepts canonical links to declared parents on unselected rows.
+  Selected links still must match their own ID. No parent access is inferred.
+  A redacted live diagnostic found this link pattern. A focused live core
+  list and detail check later passed with a different selected feat.
+- Raised only the background and species show collection input caps to 2 MiB.
+  Other response caps, the 1 MiB result cap, and access checks remain unchanged.
+  Focused live core checks passed for background and species.
 - Magic-item CLI/MCP show now accepts numeric website IDs or complete slugs and
   reads checked description HTML instead of an API definition. Numeric IDs use
   checked tooltip name metadata, one name-filtered lookup page, and only the

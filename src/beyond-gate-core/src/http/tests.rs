@@ -562,6 +562,40 @@ async fn body_limits_are_exact_for_all_framing_modes() {
     }
 }
 
+/// Keeps the standard cap while the approved collection client admits at most 2 MiB.
+#[tokio::test]
+async fn collection_body_limit_is_scoped_and_exact() {
+    for (length, collection, succeeds) in [
+        (1024 * 1024 + 1, false, false),
+        (1024 * 1024 + 1, true, true),
+        (2 * 1024 * 1024, true, true),
+        (2 * 1024 * 1024 + 1, true, false),
+    ] {
+        let mut body = br#"{"value":7}"#.to_vec();
+        body.resize(length, b' ');
+        let mock = Mock::start(vec![Reply::new(200, &body)]).await;
+        let client = mock.client(RequestPolicy {
+            retries: 0,
+            ..RequestPolicy::default()
+        });
+        let client = if collection {
+            client.for_collection_response()
+        } else {
+            client
+        };
+        let result = client.get_json::<Item>(&mock.origin, None).await;
+        if succeeds {
+            assert_eq!(result.expect("within limit").value, 7);
+        } else {
+            assert_eq!(
+                result.expect_err("over limit").kind(),
+                ErrorKind::BodyTooLarge
+            );
+        }
+        assert_eq!(mock.count(), 1);
+    }
+}
+
 /// Rejects a known excess size before waiting for a stalled response body.
 #[tokio::test]
 async fn oversized_content_length_stops_before_body() {
