@@ -68,8 +68,9 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Focused runs cannot claim full coverage. Reports exclude selected IDs and raw
   data. Offline tests cover selection, stops, timeout, one-process execution,
   protocol safety, and cleanup. Item checks now use the CLI/MCP website readers.
-  An approved full run passed all 24 core-reader cases with selected records.
-  This does not verify CLI/MCP process output or access to other selections.
+  One approved full `scripts\test-live-entities.ps1` run passed all 24 cases
+  with selected records through the production core readers. It did not verify
+  live CLI/MCP process output or access to other selections.
 - A separate opt-in Pester live API suite for public configuration, session
   exchange, Web-catalog metadata, and ownership through the production Rust reader.
   Hidden or explicitly selected environment input remains process-only.

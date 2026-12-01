@@ -9,8 +9,10 @@ operations have synthetic process coverage. Separately approved native book
 acceptance passed for one selected chapter with matching outlines and initial
 chunks. Live continuation and sharing remain unchecked.
 Character and campaign reads now have fixed, bounded Windows implementations
-and synthetic process coverage. No live acceptance has been run. The suite
-keeps a zero live-request budget. Its credential-free contracts reject extra
+and synthetic process coverage. Live CLI/MCP process acceptance has not been
+run for these reads. The separate selected entity suite has live core-reader
+coverage. The shared process suite keeps a zero live-request budget. Its
+credential-free contracts reject extra
 input for all three book commands and their MCP tools before session access.
 They do not call character, campaign, or book operations with valid input.
 
@@ -1742,9 +1744,10 @@ ambiguous selection. A subsequent focused live core check passed species list
 and detail with a different unique ID. A different magic-item detail check
 failed with `authenticated_read_failed`. A later bounded CLI check passed a
 fresh magic-item list and selected detail for Akmon, then updated the local
-selection. A subsequent approved full run passed all 24 core-reader cases
-with the updated selections. These checks do not verify CLI/MCP process output
-or access to other selections.
+selection. One subsequent approved full `scripts\test-live-entities.ps1` run
+passed all 24 cases with the updated selections through the production core
+readers. This live result does not verify CLI/MCP process output or access to
+other selections. The offline checks above use synthetic data.
 
 ## Offline Pester contracts
 
