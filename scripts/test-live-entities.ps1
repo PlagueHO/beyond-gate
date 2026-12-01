@@ -28,6 +28,7 @@ try {
     exit 1
 }
 & (Join-Path $PSScriptRoot 'install-test-tools.ps1') -Check
+Import-Module Pester -RequiredVersion 6.2.0 -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'e2e\pester.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'e2e\live-api.psm1') -DisableNameChecking
 $scope = @(Get-LiveEntityScope $Entity)
