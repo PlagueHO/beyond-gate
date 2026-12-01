@@ -168,7 +168,12 @@ AfterAll {
 "@
         [IO.File]::WriteAllText($shim, $body)
         $escapedShim = $shim.Replace("'", "''")
+        $competingModule = Join-Path $TestDrive 'competing-pester.psm1'
+        [IO.File]::WriteAllText($competingModule, "function Invoke-Pester { throw 'wrong Pester' }")
+        $escapedCompetingModule = $competingModule.Replace("'", "''")
         $code = @"
+Import-Module '$escapedCompetingModule'
+Import-Module Pester -RequiredVersion 6.2.0 -DisableNameChecking
 Import-Module '$module' -DisableNameChecking
 `$r = Invoke-Pester -Configuration (New-E2ePesterConfiguration '$escapedShim')
 @{ passed = `$r.PassedCount; failed = `$r.FailedCount; skipped = `$r.SkippedCount; blocks = @(`$r.FailedBlocks).Count } | ConvertTo-Json -Compress

@@ -13,6 +13,7 @@ if (!$IsWindows -and !$IsLinux) {
     exit 1
 }
 & (Join-Path $PSScriptRoot 'install-test-tools.ps1') -Check
+Import-Module Pester -RequiredVersion 6.2.0 -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'e2e\pester.psm1') -DisableNameChecking
 $configuration = New-E2ePesterConfiguration (Join-Path $PSScriptRoot 'e2e\LiveApi.Tests.ps1') @{
     ApproveLive = $true; UseEnvironment = [bool]$UseEnvironment
