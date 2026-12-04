@@ -165,6 +165,19 @@ pub enum PartneredContent {
     No,
 }
 
+/// Selects official, mixed, or homebrew results without changing access checks.
+#[derive(Clone, Copy, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum HomebrewFilter {
+    /// Searches only official monsters, preserving the existing default.
+    #[default]
+    Exclude,
+    /// Searches official and homebrew monsters together.
+    Include,
+    /// Searches only homebrew monsters.
+    Only,
+}
+
 /// One explicit JSON batch with matching CLI and MCP selectors.
 ///
 /// ID selectors are service filter values, not ownership or content grants.
@@ -176,6 +189,8 @@ pub struct MonsterQuery {
     #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     #[schemars(with = "String", length(min = 1, max = 256))]
     pub name: Option<String>,
+    /// Homebrew scope; defaults to exclude. This selector is not an access grant.
+    pub homebrew: HomebrewFilter,
     /// Source offset; continuation is never followed automatically.
     pub skip: u32,
     /// Local batch size from 1 through 100; defaults to 10.
@@ -260,6 +275,7 @@ impl Default for MonsterQuery {
     fn default() -> Self {
         Self {
             name: None,
+            homebrew: HomebrewFilter::Exclude,
             skip: 0,
             take: 10,
             cr_min: None,
@@ -355,7 +371,15 @@ impl MonsterQuery {
             let mut query = url.query_pairs_mut();
             query.append_pair("skip", &self.skip.to_string());
             query.append_pair("take", &self.take.to_string());
-            query.append_pair("showHomebrew", "f");
+            match self.homebrew {
+                HomebrewFilter::Exclude => {
+                    query.append_pair("showHomebrew", "f");
+                }
+                HomebrewFilter::Only => {
+                    query.append_pair("showHomebrew", "t");
+                }
+                HomebrewFilter::Include => {}
+            }
             if let Some(name) = &self.name {
                 query.append_pair("search", name);
             }

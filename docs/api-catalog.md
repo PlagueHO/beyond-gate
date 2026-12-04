@@ -528,7 +528,7 @@ CLI/MCP successful account acceptance remains unverified. A separately approved 
 
 | ID | Service | Method and path | Candidate inputs and result | Remaining contract |
 |----|---------|-----------------|-----------------------------|--------------------|
-| MON-01 | MONSTER | GET `/v1/Monster` | Implemented `search`, `skip`, `take`, fixed `showHomebrew=f`, and client-derived filter keys; metadata only, reported numeric `accessType`, numeric pagination | Selected type/CR queries checked manually; full live filter enforcement, successful native acceptance, and large batches unverified; metadata is not a detail grant |
+| MON-01 | MONSTER | GET `/v1/Monster` | Implemented `search`, `skip`, `take`, three-state `showHomebrew`, and client-derived filter keys; metadata only, reported numeric `accessType`, numeric pagination | Selected type/CR queries checked manually; full live filter enforcement, homebrew availability, successful native acceptance, and large batches unverified; metadata is not a detail grant |
 | MON-02 | MONSTER | GET `/v1/Monster/{id}` | Implemented selected object `data`, scalar `accessType`; preserves raw detail and adds `resolved` through a subsequent CFG-01 read | Browser checked one code-1 detail; code 4 denied, codes 2/3 unsupported; native detail/lookup acceptance unverified |
 | CFG-01 | WEB | GET `/api/config/json` | Credential-free JSON accepted within 1 MiB; 268 sources and 50 categories; all 177 `LIB-01` IDs matched; named `Hidden Sources` category selects eight library records for exclusion; also supplies monster lookup labels | Library source/category identity only; configured ownership-only IDs are valid outside Web results, not replacement books or grants; native library parity passed; monster lookup parity is synthetic |
 
@@ -548,6 +548,12 @@ List metadata never grants detail access.
 Production list makes one bearer JSON MON-01 request with `skip` default 0
 and `take` default 10, locally bounded to 1-100. No HTML retrieval, form parsing,
 selected-ID discovery, fallback, or local filtering occurs.
+The shared `homebrew` selector defaults to `exclude` (`showHomebrew=f`).
+`include` omits `showHomebrew`; `only` sends `showHomebrew=t`.
+The [official client source](api-survey.md#homebrew-monster-query-contract)
+establishes all three modes and keeps source filters independent.
+Selected homebrew detail uses the same MON-02 route and fresh code-1 check.
+No live public, private, collected, or shared homebrew coverage is claimed.
 Even empty results require valid JSON pagination and an empty access map.
 One session scope pins the protected identity. Detail makes one direct selected GET,
 then one credential-free CFG-01 GET only after valid detail access and identity,

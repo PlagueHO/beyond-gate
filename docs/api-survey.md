@@ -1537,6 +1537,52 @@ Synthetic checks establish local JSON-only behavior and CLI/MCP parity, not
 native account acceptance, all live filters, large batches, owned/shared access,
 or complete content coverage. Further account tests require separate approval.
 
+### Homebrew monster query contract
+
+For [#129](https://github.com/PlagueHO/beyond-gate/issues/129), a credential-free
+GET retrieved the public official Encounter Builder
+[`main.f6b529e4.js`](https://media.dndbeyond.com/encounter-builder/static/js/main.f6b529e4.js).
+It was inspected as text, never executed. Its 7,508,897 bytes and SHA-256
+`202a38e46318486d36dc161f7bb6fb1870e311f20b168c5bec83539d20a9b55c`
+match the earlier user-supplied bundle. This is official source evidence, not
+proof that the current website deploys this version or that live filters work.
+The old public encounter-builder page redirected to the campaign marketing page.
+No authenticated page, account data, or session input was used.
+
+Module 24419 labels `None` as `Show Both`, `Yes` as `Show Homebrew Only`, and
+`No` as `Show Official Only`. Module 92451 maps those values to empty string,
+`t`, and `f`. Module 25037 defaults `showHomebrew` to `None`.
+Module 84230 emits changed filter fields only. Module 96332 combines those
+fields with explicit paging, and module 37358 serializes them into the query.
+Thus the default `Show Both` value is omitted, not encoded as `t`.
+
+| CLI/MCP homebrew scope | Service request |
+|-----------------------|-----------------|
+| `exclude` (Beyond Gate default) | `showHomebrew=f` |
+| `include` | Omit `showHomebrew` |
+| `only` | `showHomebrew=t` |
+
+The filter reducer changes only `showHomebrew` for its corresponding action.
+Source filters remain separate changed fields; they are not removed when the
+homebrew selector changes. Beyond Gate preserves those filters.
+Module 92490 uses the same configured monster service for filtered collection
+requests and selected `/{id}` reads. It has no separate homebrew detail route.
+Beyond Gate keeps its existing selected-ID reader, canonical-link validation,
+and stricter fresh code-1 detail requirement.
+
+The pinned [proxy query builder][mrprimate-proxy-config] corroborates the three
+encodings, but removes source filters in its homebrew-only mode. That proxy
+choice is not copied. Its release/homebrew filter is not authorization evidence.
+No local filtering, automatic continuation, HTML fallback, access-code change,
+or new output field is added.
+
+Synthetic tests cover official-only defaults, mixed and homebrew-only pages,
+explicit offsets, unchanged filters, no matches, selected homebrew detail,
+raw/mapped output, denied or unsupported access, and CLI/MCP parity.
+These tests do not establish which public, private, collected, or shared homebrew
+records a real account can retrieve. No live homebrew acceptance is claimed.
+Further account tests require separate approval.
+
 ## Books, sources, and access checks
 
 The initial survey did not establish book delivery. A later approved browser inspection

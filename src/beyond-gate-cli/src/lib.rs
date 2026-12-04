@@ -1452,7 +1452,7 @@ fn prepare_monster<'a>(
 /// Converts parsed flags to the same strict query model used by MCP.
 fn monster_query(arguments: &ArgMatches) -> Result<monster::MonsterQuery, Failure> {
     use monster::query::{BOOL_FILTERS, ID_FILTERS, NUMBER_FILTERS};
-    let mut value = query_values::<String>(arguments, [("name", "name")]);
+    let mut value = query_values::<String>(arguments, [("name", "name"), ("homebrew", "homebrew")]);
     value.extend(repeated_query_values::<u32>(
         arguments,
         ID_FILTERS.iter().map(|(field, flag, _, _)| (*field, *flag)),

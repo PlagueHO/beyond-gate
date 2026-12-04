@@ -7,6 +7,12 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Monster list accepts `--homebrew exclude|include|only` and the matching MCP
+  `homebrew` field. The default stays official-only. Mixed and homebrew-only
+  searches keep source filters and explicit pagination. Selected homebrew IDs
+  use the existing show command and fresh code-1 access check.
+  Official client source establishes request construction; synthetic tests cover
+  results, no matches, and denied access. Live homebrew availability is unverified.
 - CLI `character list`, `campaign list`, `species list`, and `book list` now
   accept `--name` / `-n`. All resource lists support a name filter.
   The four new filters use local case-insensitive literal substring matching
@@ -682,7 +688,8 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and source `total` with checked nullable `next_skip`. No HTML fallback,
   selected-ID discovery, local filtering, or automatic continuation remains.
   Use client-derived query keys, repeated IDs, CR service IDs, `t`/`f` booleans,
-  and fixed `showHomebrew=f`. Tags and Source Category remain supported.
+  and default `showHomebrew=f`. The homebrew selector above adds mixed and
+  homebrew-only queries. Tags and Source Category remain supported.
   Replace `page` and arbitrary `size_ids` with offsets and size bounds 2-7.
   Reject Mythic and Partnered Content options; the old partnered exclusion is
   no longer implied. Complete pagination, all rows, and exact access keys

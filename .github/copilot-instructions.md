@@ -31,7 +31,12 @@ Monster list/show returns one explicit page or unchanged selected raw detail
 through shared Windows/Linux reads. Lists make one bearer JSON collection request
 with explicit skip/take and nullable next_skip, default skip 0/take 10, local take
 range 1-100. Use client-verified query keys, repeated IDs, CR service IDs, size
-bounds 2-7, and t/f booleans; always showHomebrew=f. Tags/Source Category remain.
+bounds 2-7, and t/f booleans. Homebrew scope defaults to exclude (showHomebrew=f);
+include omits the key; only sends showHomebrew=t. Source filters remain unchanged.
+The public official Encounter Builder bundle establishes these request modes.
+Homebrew IDs use the same show route and fresh code-1 check; homebrew status
+never grants access. Live public/private/collected/shared homebrew remains unverified.
+Tags/Source Category remain.
 Reject page, size_ids, mythic, and partnered_content; no partnered exclusion is
 implied. Validate complete JSON pagination, every row, and exact access keys.
 No HTML retrieval/fallback, local filtering, or automatic continuation is added.
