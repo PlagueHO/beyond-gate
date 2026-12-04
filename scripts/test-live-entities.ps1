@@ -32,6 +32,7 @@ Import-Module Pester -RequiredVersion 6.2.0 -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'e2e\pester.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'e2e\live-api.psm1') -DisableNameChecking
 $scope = @(Get-LiveEntityScope $Entity)
+Write-E2ePesterStart 1
 $result = Invoke-Pester -Configuration (New-E2ePesterConfiguration (Join-Path $PSScriptRoot 'e2e\LiveEntities.Tests.ps1') @{
     SelectionJson = $selection; Entity = $Entity; ApproveLive = $true; UseEnvironment = [bool]$UseEnvironment
 })
@@ -67,12 +68,12 @@ $report = @{
     live_request_budget = ($scope | Group-Object family | ForEach-Object { $_.Group[0].budget } | Measure-Object -Sum).Sum
     cases = $rows
 }
+Write-E2ePesterSummary $result @($rows | Where-Object status -CEQ 'failed')
 if ($ReportPath) {
     $json = ConvertTo-Json $report -Depth 5
     [IO.File]::WriteAllText($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReportPath),
         "$json`n", [Text.UTF8Encoding]::new($false))
 }
-foreach ($row in $rows) { "$($row.case): $($row.status) ($($row.reason))" }
 if (!$passed) {
     [Console]::Error.WriteLine('Live entity coverage is incomplete. Raw diagnostics are suppressed.')
     exit 1

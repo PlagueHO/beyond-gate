@@ -24,7 +24,7 @@ Describe 'Pester result mapping' -Tag 'Harness' {
         $report.exit_code | Should -Be 0
         $report.full_coverage | Should -BeFalse
         $report.live_request_budget | Should -Be 0
-        $report.counts.passed | Should -Be 242
+        $report.counts.passed | Should -Be 246
         $report.counts.blocked | Should -Be 144
         $report.counts.not_applicable | Should -Be 4
         $report.counts.failed | Should -Be 0
@@ -242,5 +242,39 @@ ConvertTo-E2ePesterReport `$result 'contracts' `$false | ConvertTo-Json -Depth 1
         $report = $process.Out | ConvertFrom-Json -AsHashtable
         $report.exit_code | Should -Be 1
         $report.full_coverage | Should -BeFalse
+    }
+}
+
+Describe 'Safe Pester console summary' -Tag 'Harness' {
+    It 'shows <Phase> results without raw diagnostics or changing stdout' -ForEach @(
+        @{ Phase = 'pass'; Body = "Describe 'synthetic' { It 'cli.version' { 1 | Should -Be 1 } }"; Expected = 'Passed: 1, Failed: 0' }
+        @{ Phase = 'test'; Body = "Describe 'synthetic' { It 'cli.version' { 'cookie-canary' | Should -Be 'safe' } }"; Expected = 'Passed: 0, Failed: 1' }
+        @{ Phase = 'setup'; Body = "Describe 'synthetic' { BeforeAll { throw 'cookie-canary' }; It 'cli.version' { } }"; Expected = 'Failed:' }
+    ) {
+        $path = Join-Path $TestDrive 'Console.Tests.ps1'
+        [IO.File]::WriteAllText($path, $Body)
+        $module = (Join-Path $PSScriptRoot 'pester.psm1').Replace("'", "''")
+        $escapedPath = $path.Replace("'", "''")
+        $code = @"
+Import-Module Pester -RequiredVersion 6.2.0 -DisableNameChecking
+Import-Module '$module' -DisableNameChecking
+Write-E2ePesterStart 1
+`$result = Invoke-Pester -Configuration (New-E2ePesterConfiguration @('$escapedPath'))
+`$failures = if ('$Phase' -eq 'test') { @(@{ case = 'cli.version'; reason = 'contract_mismatch' }) } else { @() }
+Write-E2ePesterSummary `$result `$failures
+'{"schema":1}'
+"@
+        $arguments = @('-NoProfile', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code)))
+        $process = Invoke-E2eProcess $pwsh $arguments
+        $process.Code | Should -Be 0
+        $process.Out.Trim() | Should -BeExactly '{"schema":1}'
+        $process.Err | Should -Match 'Running tests from 1 files'
+        $process.Err | Should -Match ([regex]::Escape($Expected))
+        "$($process.Out)$($process.Err)" | Should -Not -Match 'cookie-canary'
+        if ($Phase -eq 'test') {
+            $process.Err | Should -Match '\[-\] cli\.version: contract_mismatch'
+        } elseif ($Phase -eq 'setup') {
+            $process.Err | Should -Match 'Raw details are suppressed'
+        }
     }
 }

@@ -56,6 +56,16 @@ The separate `scripts\test-live-entities.ps1` checks a list and one selected det
 for each of 12 implemented families. It requires local selection JSON and separate
 `-ApproveLive` approval. Its full scope has a 74-attempt maximum and stops on failure.
 See `docs\testing.md`; do not run either live suite during offline validation.
+Before an approved live test session, open an interactive PowerShell 7 terminal.
+Ask the user once for `CobaltSession` with `Read-Host -MaskInput`.
+Assign the result directly to `$env:BEYOND_GATE_COBALT_SESSION` in that terminal.
+Run each approved live suite from the same terminal with `-UseEnvironment`.
+Reuse the value for that session so the user does not enter it for each suite.
+Use `try`/`finally` to remove the process variable after success, failure, or
+cancellation. Never print or save the value, put it in commands or chat, or set
+it in user-wide or machine-wide environment storage.
+This input does not replace separate approval for each live scope.
+Offline Pester checks must not prompt for or use a real session value.
 Run `pwsh -NoProfile -File .\scripts\start-live-e2e.ps1 -Selection contracts`
 for built CLI/MCP checks without live or native credentials.
 For focused process checks, use:

@@ -7,6 +7,12 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- CLI `character list`, `campaign list`, `species list`, and `book list` now
+  accept `--name` / `-n`. All resource lists support a name filter.
+  The four new filters use local case-insensitive literal substring matching
+  on validated names or book titles. They preserve row order and data and
+  search only the existing bounded results, without extra page requests.
+  Existing name filters and MCP inputs remain unchanged.
 - Magic-item list/search now include displayed notes in CLI table, TSV, and JSON
   and MCP results. Notes use bounded plain text from the same listing request.
   Missing or blank notes are empty; duplicate, unsafe, or oversized notes fail.

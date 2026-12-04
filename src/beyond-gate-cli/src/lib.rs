@@ -1244,7 +1244,7 @@ fn prepare_species<'a>(
         return Err(Failure::Usage("Select species list or show."));
     }
     Ok(Box::new(move |session| {
-        let value = execute_read(
+        let mut value = execute_read(
             || async {
                 if let Some(id) = id {
                     reads.show_species(session, id).await
@@ -1268,8 +1268,9 @@ fn prepare_species<'a>(
         } else {
             let fields = ["id", "name", "source", "source_url", "is_legacy"];
             let rows = value
-                .as_array()
+                .as_array_mut()
                 .ok_or(Failure::Species(SpeciesError::InvalidResponse))?;
+            filter_list_names(rows, "name", arguments.get_one::<String>("name"));
             output::list(&options, &fields, rows, None)
         }
     }))
@@ -1534,6 +1535,18 @@ fn prepare_class<'a>(
     }))
 }
 
+/// Filters validated metadata without changing row values, order, or read bounds.
+fn filter_list_names(rows: &mut Vec<Value>, field: &str, name: Option<&String>) {
+    if let Some(name) = name {
+        let name = name.to_lowercase();
+        rows.retain(|row| {
+            row[field]
+                .as_str()
+                .is_some_and(|value| value.to_lowercase().contains(&name))
+        });
+    }
+}
+
 /// Prepares character operations without interpreting raw character fields.
 fn prepare_character<'a>(
     action: &str,
@@ -1544,11 +1557,12 @@ fn prepare_character<'a>(
     match action {
         "list" => Ok(Box::new(move |session| {
             let snapshot = execute_read(|| reads.list_characters(session), Failure::Character)?;
-            let rows: Vec<_> = snapshot
+            let mut rows: Vec<_> = snapshot
                 .characters()
                 .iter()
                 .map(output::character)
                 .collect();
+            filter_list_names(&mut rows, "name", arguments.get_one::<String>("name"));
             output::list(&options, &["id", "name", "source_url"], &rows, None)
         })),
         "show" => {
@@ -1583,7 +1597,8 @@ fn prepare_campaign<'a>(
                     || reads.list_campaigns(session, active_only),
                     Failure::Character,
                 )?;
-                let rows: Vec<_> = snapshot.campaigns().iter().map(output::campaign).collect();
+                let mut rows: Vec<_> = snapshot.campaigns().iter().map(output::campaign).collect();
+                filter_list_names(&mut rows, "name", arguments.get_one::<String>("name"));
                 output::list(
                     &options,
                     &["id", "name", "source_url", "character_ids"],
@@ -1620,7 +1635,8 @@ fn prepare_book<'a>(
             let options = ListOptions::parse(arguments)?;
             Ok(Box::new(move |session| {
                 let snapshot = execute_read(|| reads.discover_library(session), Failure::Library)?;
-                let rows: Vec<_> = snapshot.books().iter().map(output::book).collect();
+                let mut rows: Vec<_> = snapshot.books().iter().map(output::book).collect();
+                filter_list_names(&mut rows, "title", arguments.get_one::<String>("name"));
                 output::list(
                     &options,
                     &["id", "title", "access", "source_url"],
