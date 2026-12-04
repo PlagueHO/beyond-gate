@@ -3,6 +3,243 @@
 use super::{EquipmentSearchQuery, MagicItemSearchQuery, SearchError, WEBSITE, website};
 use serde_json::json;
 
+/// Reads one homebrew page and uses its public identity hints for fresh selected detail.
+#[tokio::test]
+async fn homebrew_list_and_selected_detail() {
+    use super::query::HomebrewFilter;
+    use crate::item_catalog::fixture::{self, Scenario};
+    let session = fixture::session(Scenario::Normal).expect("owned fixture");
+    let query = MagicItemSearchQuery {
+        homebrew: HomebrewFilter::Only,
+        name: Some("Invented dagger".into()),
+        type_ids: vec![9],
+        rarity_ids: vec![2],
+        tag_ids: vec![7],
+        magic_bonuses: vec![1],
+        weapon_subtype_ids: vec![9],
+        armor_subtype_ids: vec![1],
+        condition_ids: vec![1],
+        attached_spell_ids: vec![2618844],
+        effect_type_id: Some(1),
+        effect_subtype_id: Some(312),
+        attunement: super::query::PartneredContent::Yes,
+        charges: super::query::PartneredContent::Yes,
+        ..Default::default()
+    };
+    let listed = super::magic_items(&session, &query)
+        .await
+        .expect("homebrew list");
+    assert_eq!(listed["entries"][0]["id"], "900101");
+    assert_eq!(listed["entries"][0]["type"], "Weapon");
+    assert_eq!(listed["entries"][0]["rarity"], "Rare");
+    assert_eq!(listed["entries"][0]["attunement"], "Required");
+    assert_eq!(listed["entries"][0]["notes"], "");
+    assert_eq!(listed["pagination"]["next_page"], 2);
+    assert_eq!(listed["filters"]["homebrew"], "only");
+    assert!(listed["filters"].get("partnered_content").is_none());
+    assert!(!listed.to_string().contains("Excluded author"));
+    let path = super::hints::magic_path(&session).expect("separate hints");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("hint file")).expect("index");
+    assert_eq!(
+        saved,
+        json!({"entries":[{"id":"900101","slug":"900101-invented-dagger"}]})
+    );
+    assert!(
+        !super::hints::path(&session)
+            .expect("equipment index")
+            .exists()
+    );
+    let shown = super::show_magic_item(&session, "900101")
+        .await
+        .expect("indexed detail");
+    assert_eq!(shown["source_url"], listed["entries"][0]["source_url"]);
+    assert_eq!(shown["id"], "900101");
+    assert!(
+        shown["raw"]["description_html"]
+            .as_str()
+            .expect("description")
+            .contains("Complete second paragraph")
+    );
+    assert_eq!(fixture::routes(&session).len(), 2);
+    assert_eq!(
+        fixture::routes(&session)[1],
+        "/magic-items/900101-invented-dagger"
+    );
+    assert_eq!(
+        shown,
+        super::show_magic_item(&session, "900101-invented-dagger")
+            .await
+            .expect("full slug")
+    );
+    let next = super::magic_items(&session, &MagicItemSearchQuery { page: 2, ..query })
+        .await
+        .expect("next explicit page");
+    assert_eq!(next["entries"][0]["id"], "900102");
+    assert_eq!(next["pagination"]["next_page"], serde_json::Value::Null);
+    assert!(matches!(
+        super::hints::load(&path, "900101"),
+        Err(SearchError::MissingHint)
+    ));
+    let empty = super::magic_items(
+        &session,
+        &MagicItemSearchQuery {
+            homebrew: HomebrewFilter::Only,
+            name: Some("absent".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .expect("no matches");
+    assert_eq!(empty["entries"], json!([]));
+    assert_eq!(empty["pagination"]["next_page"], serde_json::Value::Null);
+    assert!(matches!(
+        super::hints::load(&path, "900102"),
+        Err(SearchError::MissingHint)
+    ));
+    std::fs::write(&path, b"{malformed").expect("poisoned index");
+    let requests = fixture::routes(&session).len();
+    assert!(matches!(
+        super::show_magic_item(&session, "900101").await,
+        Err(SearchError::InvalidHints)
+    ));
+    assert_eq!(fixture::routes(&session).len(), requests);
+}
+
+/// Rejects unsupported homebrew selectors before reads and preserves fresh denial checks.
+#[tokio::test]
+async fn homebrew_rejections_and_hint_failures() {
+    use super::query::HomebrewFilter;
+    use crate::item_catalog::fixture::{self, Scenario};
+    for fields in [
+        json!({"homebrew":"include"}),
+        json!({"homebrew":null}),
+        json!({"homebrew":true}),
+        json!({"homebrew":"ONLY"}),
+    ] {
+        assert!(serde_json::from_value::<MagicItemSearchQuery>(fields).is_err());
+    }
+    for fields in [
+        json!({"homebrew":"only","source_ids":[7]}),
+        json!({"homebrew":"only","source_category_ids":[1]}),
+        json!({"homebrew":"only","partnered_content":"no"}),
+        json!({"homebrew":"only","partnered_content":"any"}),
+    ] {
+        let query = serde_json::from_value::<MagicItemSearchQuery>(fields).expect("typed input");
+        let session = fixture::session(Scenario::Normal).expect("owned fixture");
+        assert!(matches!(
+            super::magic_items(&session, &query).await,
+            Err(SearchError::UnsupportedFilter)
+        ));
+        assert!(fixture::routes(&session).is_empty());
+    }
+    for scenario in [
+        Scenario::Denied,
+        Scenario::Rejected,
+        Scenario::Expired,
+        Scenario::DetailIdentity,
+        Scenario::DetailUnsafe,
+    ] {
+        let session = fixture::session(scenario).expect("failure fixture");
+        let path = super::hints::magic_path(&session).expect("hint path");
+        super::hints::save(
+            &path,
+            &json!({"entries":[{"id":"900101","slug":"900101-invented-dagger"}]}),
+        )
+        .expect("public hint");
+        assert!(super::show_magic_item(&session, "900101").await.is_err());
+        assert!(fixture::routes(&session).len() <= 1);
+        assert!(
+            super::show_magic_item(&session, "900101-invented-dagger")
+                .await
+                .is_err()
+        );
+    }
+    let query = MagicItemSearchQuery {
+        homebrew: HomebrewFilter::Only,
+        ..Default::default()
+    };
+    let session = fixture::session(Scenario::Denied).expect("denied fixture");
+    assert!(super::magic_items(&session, &query).await.is_err());
+    assert!(
+        !super::hints::magic_path(&session)
+            .expect("hint path")
+            .exists()
+    );
+    let session = fixture::session(Scenario::Normal).expect("write failure fixture");
+    let path = super::hints::magic_path(&session).expect("hint path");
+    std::fs::create_dir(&path).expect("block index");
+    let result = super::magic_items(&session, &query).await;
+    std::fs::remove_dir(&path).expect("remove owned empty directory");
+    assert!(matches!(result, Err(SearchError::HintWrite(_))));
+}
+
+/// Checks homebrew page identities, filter echoes, all rows, and same-catalog pagination.
+#[test]
+fn homebrew_page_contract() {
+    use super::query::{self, HomebrewFilter};
+    use crate::item_catalog::fixture::Scenario;
+    let query = MagicItemSearchQuery {
+        homebrew: HomebrewFilter::Only,
+        name: Some("Invented dagger".into()),
+        type_ids: vec![9],
+        ..Default::default()
+    };
+    let url = query.url(WEBSITE).expect("fixed URL");
+    assert!(query::allowed_url(&url));
+    assert!(!query::allowed_url(
+        &reqwest::Url::parse(&format!("{url}&filter-source=7")).expect("URL")
+    ));
+    assert!(!query::allowed_url(
+        &reqwest::Url::parse(&format!("{url}&filter-author=x")).expect("URL")
+    ));
+    let route = format!("{}?{}", url.path(), url.query().expect("query"));
+    let body = super::fixture::page(Scenario::Normal, &route);
+    for changed in [
+        body.replace("data-slug='900101-invented-dagger'", ""),
+        body.replace("data-type='magic-items'", "data-type='equipment'"),
+        body.replace(
+            "href='/magic-items/900101-invented-dagger'",
+            "href='/homebrew/magic-items/900101-invented-dagger'",
+        ),
+        body.replace(
+            "Rare &#8226; Weapon &#8226; Dagger",
+            "Rare &#8226; Armor &#8226; Dagger",
+        ),
+        body.replace("Rare &#8226; Weapon &#8226; Dagger", "Rare"),
+        body.replace(
+            "name='filter-author' value=''",
+            "name='filter-author' value='unexpected'",
+        ),
+        body.replace(
+            "href='https://www.dndbeyond.com/homebrew/magic-items",
+            "href='https://www.dndbeyond.com/magic-items",
+        ),
+        body.replace(
+            "name='filter-search' value='Invented dagger'",
+            "name='filter-search' value='different'",
+        ),
+    ] {
+        assert!(
+            website::list(changed.as_bytes(), &url, query.filters().expect("filters")).is_err()
+        );
+    }
+    for scenario in [
+        Scenario::Duplicate,
+        Scenario::Incomplete,
+        Scenario::SearchTooMany,
+    ] {
+        assert!(
+            website::list(
+                super::fixture::page(scenario, &route).as_bytes(),
+                &url,
+                query.filters().expect("filters")
+            )
+            .is_err()
+        );
+    }
+}
+
 /// Checks equipment's complete selected subtree and rejects original malformed or active content.
 #[test]
 fn checked_equipment_description() {
@@ -951,7 +1188,7 @@ async fn shared_operations_keep_one_page_and_exact_controls() {
         source_category_ids: vec![1],
         attunement: super::query::PartneredContent::Yes,
         charges: super::query::PartneredContent::Yes,
-        partnered_content: super::query::PartneredContent::Any,
+        partnered_content: Some(super::query::PartneredContent::Any),
         ..Default::default()
     };
     let result = super::magic_items(&session, &magic)

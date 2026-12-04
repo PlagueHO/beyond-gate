@@ -38,7 +38,13 @@ validation, raw preservation, and repeatable parents. Native CLI/MCP acceptance
 remains unverified.
 Equipment show uses the core mixed API item page and explicit boolean classification.
 Magic-item show uses the shared item website cookie reader with a numeric ID or complete slug.
-Numeric IDs use tooltip name metadata as a hint for one website lookup page.
+Homebrew list/search uses a separate catalog for `--homebrew only`; `exclude`
+keeps the official default. Mixed results are unsupported. Unsupported
+homebrew source/category and partnered-content filters fail before reads.
+A separate bounded last-result ID-to-slug index selects numeric homebrew detail.
+It stores only checked public identities and never grants access.
+Missing hints keep the official lookup; malformed or unreadable hints fail.
+Numeric IDs without homebrew hints use tooltip name metadata for one website lookup page.
 Only the exact ID's checked link selects canonical detail. The three GETs share
 one identity and deadline. Missing lookup-page IDs fail without continuation.
 It checks canonical identity and passive description HTML, not raw API JSON.

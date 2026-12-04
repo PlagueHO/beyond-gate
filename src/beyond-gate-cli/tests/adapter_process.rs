@@ -1342,6 +1342,68 @@ fn equipment_contracts() {
 
 /// Checks server filtering, compact numeric IDs, and checked website detail.
 fn magic_item_contracts() {
+    let homebrew = read_json(&run(
+        "equipment-normal",
+        &[
+            "magic-item",
+            "list",
+            "--homebrew",
+            "only",
+            "--type-id",
+            "9",
+            "-o",
+            "json",
+        ],
+    ));
+    assert_eq!(homebrew["entries"][0]["id"], "900101");
+    assert_eq!(homebrew["entries"][0]["notes"], "");
+    assert_eq!(homebrew["filters"]["homebrew"], "only");
+    let homebrew_detail = read_json(&run(
+        "equipment-homebrew-roundtrip",
+        &["magic-item", "show", "900101", "-o", "json"],
+    ));
+    assert_eq!(
+        homebrew_detail["source_url"],
+        homebrew["entries"][0]["source_url"]
+    );
+    assert!(homebrew_detail.get("raw_html").is_none());
+    assert_eq!(
+        homebrew_detail,
+        read_json(&run(
+            "equipment-normal",
+            &["magic-item", "show", "900101-invented-dagger", "-o", "json"]
+        ))
+    );
+    let empty = read_json(&run(
+        "equipment-normal",
+        &[
+            "magic-item",
+            "search",
+            "--homebrew",
+            "only",
+            "--name",
+            "absent",
+            "-o",
+            "json",
+        ],
+    ));
+    assert_eq!(empty["entries"], json!([]));
+    failure(
+        run(
+            "equipment-denied",
+            &["magic-item", "list", "--homebrew", "only"],
+        ),
+        1,
+        "access_denied",
+    );
+    failure(
+        run(
+            "equipment-denied",
+            &["magic-item", "show", "900101-invented-dagger"],
+        ),
+        1,
+        "access_denied",
+    );
     let arguments = [
         "magic-item",
         "list",
@@ -1978,7 +2040,7 @@ fn main() {
         if let Some(name) = scenario.strip_prefix("equipment-") {
             use beyond_gate_core::item_catalog::fixture::{self, Scenario};
             let source = match name {
-                "normal" | "roundtrip" => Scenario::Normal,
+                "normal" | "roundtrip" | "homebrew-roundtrip" => Scenario::Normal,
                 "html" => Scenario::HtmlInline,
                 "magic-only" => Scenario::MagicOnly,
                 "empty" => Scenario::Empty,
@@ -1999,11 +2061,24 @@ fn main() {
                 _ => panic!("unknown synthetic equipment source"),
             };
             let session = fixture::session(source).expect("invented item service");
-            if name == "roundtrip" {
+            if matches!(name, "roundtrip" | "homebrew-roundtrip") {
                 let mut listed = Vec::new();
                 let mut errors = Vec::new();
+                let list = if name == "homebrew-roundtrip" {
+                    vec![
+                        "beyond-gate",
+                        "magic-item",
+                        "list",
+                        "--homebrew",
+                        "only",
+                        "-o",
+                        "json",
+                    ]
+                } else {
+                    vec!["beyond-gate", "equipment", "list", "-o", "json"]
+                };
                 let code = beyond_gate_cli::run_with_session_input(
-                    ["beyond-gate", "equipment", "list", "-o", "json"],
+                    list,
                     &beyond_gate_cli::LiveReads,
                     &session,
                     &mut io::empty(),
@@ -2013,7 +2088,14 @@ fn main() {
                 assert_eq!(code, 0, "synthetic list-to-show setup failed");
                 assert!(errors.is_empty());
                 let listed: Value = serde_json::from_slice(&listed).expect("listed identities");
-                assert_eq!(listed["entries"][0]["id"], "900001");
+                assert_eq!(
+                    listed["entries"][0]["id"],
+                    if name == "homebrew-roundtrip" {
+                        "900101"
+                    } else {
+                        "900001"
+                    }
+                );
             }
             let code = beyond_gate_cli::run_with_session_input(
                 cli_arguments,
@@ -2190,6 +2272,7 @@ fn item_search_contracts() {
     assert_eq!(
         value["filters"],
         json!({
+            "homebrew": "exclude",
             "name": "Invented dagger",
             "type_ids": [9],
             "rarity_ids": [2, 3],

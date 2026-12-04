@@ -85,6 +85,13 @@ reads or credential access require separate approval.
 
 The separate [item website search contract](cli.md#item-website-searches) uses
 cookie-only GET `/equipment` or `/magic-items`, not `RULE-09`.
+Magic-item `homebrew: only` uses `/homebrew/magic-items`; `exclude` remains
+the default. Mixed `include` is unsupported. The homebrew form lacks Source,
+Source Category, and Partnered Content; explicit selectors for these fail
+before session access. Other existing supported filters stay server-selected.
+Homebrew rows use checked canonical `/magic-items/<SLUG>` detail links and
+displayed rarity/type/attunement metadata; notes are empty.
+See the [source evidence](api-survey.md#homebrew-magic-item-catalog).
 Equipment and magic-item list commands and MCP tools use their website operations.
 Equipment list exposes all seven filters; magic list includes Advanced Filters.
 The core equipment and magic API readers remain unchanged.
@@ -98,14 +105,21 @@ No content, credentials, account IDs, filters, or access status are stored.
 See the [equipment contract](cli.md#equipment-source-pages-and-raw-detail).
 CLI/MCP magic-item show reads one canonical `/magic-items/<SLUG>` cookie page.
 It checks canonical identity and complete passive description markup, with
-optional raw HTML. Numeric IDs first read checked tooltip name metadata and one
-name-filtered website page. Only an exact numeric-ID match selects its checked
+optional raw HTML. Homebrew list/search atomically replaces a separate public
+last-result ID-to-slug index, at most 100 entries and 64 KiB. It stores only
+checked IDs/slugs, never names, content, credentials, account IDs, filters,
+or access. Write failures fail the list/search; malformed or unreadable hints
+fail numeric show. A matching numeric hint selects one fresh checked detail GET.
+Full slugs need no hints. Without an exact hint, numeric IDs read checked
+tooltip name metadata and one name-filtered website page.
+Only an exact numeric-ID match selects its checked
 canonical detail link. One identity and deadline cover the three cookie GETs;
 missing lookup-page IDs fail explicitly. Full slugs keep one detail GET.
 API keys and page selectors are rejected. Tooltip descriptions are not returned.
 One exact same-item Cobalt registration is excluded without execution.
 Original item markup remains strict; unrelated outer HTML errors are excluded.
-No API lookup, configuration request, generated slug, cache, or linked book is fetched.
+No API lookup, configuration request, generated slug, content cache, or linked book is fetched.
+Native homebrew account acceptance remains unverified.
 Native Windows CLI acceptance passed for selected full-slug and numeric-ID reads.
 Tooltip JSONP permits the observed `application/x-javascript` media type without execution.
 Wider page coverage,

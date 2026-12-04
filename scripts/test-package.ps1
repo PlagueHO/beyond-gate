@@ -220,8 +220,8 @@ function Assert-PackagedProtocol {
   $names = @($tools.name | Sort-Object)
   Assert-Package (($names -join ',') -ceq ($expectedNames -join ',')) 'Packaged MCP tool names differ from the CLI contract.'
   foreach ($tool in $tools) {
-    $readOnly = $tool.name -notin @('equipment_list', 'equipment_search')
-    Assert-Package ($tool.annotations.readOnlyHint -eq $readOnly -and $tool.annotations.destructiveHint -eq $false) 'Packaged MCP tools must declare only equipment list/search public hint writes.'
+    $readOnly = $tool.name -notin @('equipment_list', 'equipment_search', 'magic_item_list', 'magic_item_search')
+    Assert-Package ($tool.annotations.readOnlyHint -eq $readOnly -and $tool.annotations.destructiveHint -eq $false) 'Packaged MCP tools must declare equipment and magic-item list/search public hint writes.'
   }
   $authValidate = $tools | Where-Object { $_.name -ceq 'auth_validate' }
   Assert-Package ($authValidate.annotations.idempotentHint -eq $false -and $authValidate.annotations.openWorldHint -eq $true) 'Packaged session validation annotations differ from the CLI contract.'

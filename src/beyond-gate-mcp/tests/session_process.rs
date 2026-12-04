@@ -49,7 +49,7 @@ fn stored_session(name: &str) -> Session {
     if let Some(name) = name.strip_prefix("equipment-") {
         use beyond_gate_core::item_catalog::fixture::{self, Scenario};
         let scenario = match name {
-            "normal" | "roundtrip" => Scenario::Normal,
+            "normal" | "roundtrip" | "homebrew-roundtrip" => Scenario::Normal,
             "empty" => Scenario::Empty,
             "magic-only" => Scenario::MagicOnly,
             "equipment-only" => Scenario::EquipmentOnly,
@@ -314,8 +314,13 @@ fn mcp_tool(name: &str, tool: &str, arguments: Value, cancel: bool) -> (Output, 
     }
     let call = json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{
         "name":tool,"arguments":arguments}});
-    if name == "equipment-roundtrip" {
-        writeln!(stdin, "{}", json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"equipment_list","arguments":{}}})).expect("list protocol input");
+    if matches!(name, "equipment-roundtrip" | "equipment-homebrew-roundtrip") {
+        let (tool, arguments) = if name == "equipment-homebrew-roundtrip" {
+            ("magic_item_list", json!({"homebrew":"only"}))
+        } else {
+            ("equipment_list", json!({}))
+        };
+        writeln!(stdin, "{}", json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":tool,"arguments":arguments}})).expect("list protocol input");
     } else {
         writeln!(stdin, "{call}").expect("tool protocol input");
     }
@@ -347,7 +352,9 @@ fn mcp_tool(name: &str, tool: &str, arguments: Value, cancel: bool) -> (Output, 
                 );
             }
         };
-        if name == "equipment-roundtrip" && message["id"] == 5 {
+        if matches!(name, "equipment-roundtrip" | "equipment-homebrew-roundtrip")
+            && message["id"] == 5
+        {
             assert_eq!(message["result"]["isError"], false);
             let listed: Value = serde_json::from_str(
                 message["result"]["content"][0]["text"]
@@ -355,7 +362,14 @@ fn mcp_tool(name: &str, tool: &str, arguments: Value, cancel: bool) -> (Output, 
                     .expect("list text"),
             )
             .expect("list JSON");
-            assert_eq!(listed["entries"][0]["id"], "900001");
+            assert_eq!(
+                listed["entries"][0]["id"],
+                if name == "equipment-homebrew-roundtrip" {
+                    "900101"
+                } else {
+                    "900001"
+                }
+            );
             writeln!(stdin, "{call}").expect("numeric show protocol input");
             stdin.flush().expect("flush numeric show");
         }
@@ -373,7 +387,7 @@ fn mcp_tool(name: &str, tool: &str, arguments: Value, cancel: bool) -> (Output, 
             Err(error) => {
                 child.kill().expect("stop this stalled test child");
                 child.wait().expect("reap test child");
-                panic!("bounded MCP EOF wait failed: {error}");
+                panic!("bounded MCP EOF wait failed ({name}/{tool}): {error}");
             }
         }
     }
@@ -2850,9 +2864,66 @@ fn equipment_contracts() {
     }
 }
 
-/// Checks website list parity, strict schemas, unchanged API show, and cancellation.
+/// Checks website list/detail parity, homebrew hints, strict schemas, and cancellation.
 fn magic_item_contracts() {
     for (scenario, command, tool, arguments) in [
+        (
+            "equipment-normal",
+            vec![
+                "magic-item",
+                "list",
+                "--homebrew",
+                "only",
+                "--type-id",
+                "9",
+                "-o",
+                "json",
+            ],
+            "magic_item_list",
+            json!({"homebrew":"only","type_ids":[9]}),
+        ),
+        (
+            "equipment-normal",
+            vec![
+                "magic-item",
+                "search",
+                "--homebrew",
+                "only",
+                "--name",
+                "absent",
+                "-o",
+                "json",
+            ],
+            "magic_item_search",
+            json!({"homebrew":"only","name":"absent"}),
+        ),
+        (
+            "equipment-normal",
+            vec![
+                "magic-item",
+                "list",
+                "--homebrew",
+                "only",
+                "--page",
+                "2",
+                "-o",
+                "json",
+            ],
+            "magic_item_list",
+            json!({"homebrew":"only","page":2}),
+        ),
+        (
+            "equipment-homebrew-roundtrip",
+            vec!["magic-item", "show", "900101", "-o", "json"],
+            "magic_item_show",
+            json!({"id":"900101"}),
+        ),
+        (
+            "equipment-normal",
+            vec!["magic-item", "show", "900101-invented-dagger", "-o", "json"],
+            "magic_item_show",
+            json!({"id":"900101-invented-dagger"}),
+        ),
         (
             "equipment-normal",
             vec!["magic-item", "list", "-o", "json"],
@@ -2953,7 +3024,14 @@ fn magic_item_contracts() {
                 .expect("MCP JSON");
         assert_eq!(value, cli_value);
         if tool == "magic_item_list" && !value["entries"].as_array().expect("entries").is_empty() {
-            assert_eq!(value["entries"][0]["notes"], "Invented bonus & versatile");
+            assert_eq!(
+                value["entries"][0]["notes"],
+                if value["filters"]["homebrew"] == "only" {
+                    ""
+                } else {
+                    "Invented bonus & versatile"
+                }
+            );
         }
         if tool == "magic_item_show" {
             assert_eq!(
@@ -2971,16 +3049,29 @@ fn magic_item_contracts() {
         let tools = messages.iter().find(|m| m["id"] == 2).expect("tools")["result"]["tools"]
             .as_array()
             .expect("tools array");
-        for name in ["magic_item_list", "magic_item_show"] {
+        for name in ["magic_item_list", "magic_item_search", "magic_item_show"] {
             let tool = tools
                 .iter()
                 .find(|t| t["name"] == name)
                 .expect("magic tool");
-            assert_eq!(tool["annotations"]["readOnlyHint"], true);
+            assert_eq!(
+                tool["annotations"]["readOnlyHint"],
+                name == "magic_item_show"
+            );
             assert_eq!(tool["annotations"]["destructiveHint"], false);
             let schema = &tool["inputSchema"];
             assert_eq!(schema["additionalProperties"], false);
-            if name == "magic_item_list" {
+            if name != "magic_item_show" {
+                assert_eq!(schema["properties"]["homebrew"]["default"], "exclude");
+                assert_eq!(
+                    schema["$defs"]["HomebrewFilter"]["oneOf"]
+                        .as_array()
+                        .expect("catalog choices")
+                        .iter()
+                        .map(|choice| choice["const"].clone())
+                        .collect::<Vec<_>>(),
+                    vec![json!("exclude"), json!("only")]
+                );
                 assert_eq!(schema["properties"]["page"]["minimum"], 1);
                 assert_eq!(schema["properties"]["page"]["maximum"], 1_000_000);
                 for field in ["type_ids", "rarity_ids", "tag_ids"] {
@@ -3000,6 +3091,20 @@ fn magic_item_contracts() {
         }
     }
     for (tool, args) in [
+        ("magic_item_list", json!({"homebrew":"include"})),
+        ("magic_item_list", json!({"homebrew":null})),
+        (
+            "magic_item_search",
+            json!({"homebrew":"only","source_ids":[7]}),
+        ),
+        (
+            "magic_item_list",
+            json!({"homebrew":"only","source_category_ids":[1]}),
+        ),
+        (
+            "magic_item_list",
+            json!({"homebrew":"only","partnered_content":"no"}),
+        ),
         ("magic_item_list", json!({"name":null})),
         ("magic_item_list", json!({"types":null})),
         ("magic_item_list", json!({"tags":[1]})),
@@ -3043,6 +3148,11 @@ fn magic_item_contracts() {
         assert!(!response.to_string().contains("session_absent"));
     }
     for (scenario, id, diagnostic) in [
+        (
+            "equipment-denied",
+            "900101-invented-dagger",
+            "access_denied",
+        ),
         (
             "equipment-detail-identity",
             "900001-invented-dagger",
@@ -3112,6 +3222,22 @@ fn magic_item_contracts() {
         assert!(error.contains(diagnostic), "{error}");
         assert!(cli_error.contains(error));
     }
+    let (output, messages) = mcp_tool(
+        "equipment-denied",
+        "magic_item_list",
+        json!({"homebrew":"only"}),
+        false,
+    );
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let denied = &messages.iter().find(|m| m["id"] == 3).expect("response")["result"];
+    assert_eq!(denied["isError"], true);
+    assert!(
+        denied["content"][0]["text"]
+            .as_str()
+            .expect("error")
+            .contains("access_denied")
+    );
     let (output, messages) = mcp_tool(
         "equipment-bad-filter",
         "magic_item_list",
@@ -3545,21 +3671,38 @@ fn main() {
         Some("--spell-contracts") => spell_contracts(),
         Some("--monster-contracts") => monster_contracts(),
         Some("--equipment-contracts") => equipment_contracts(),
+        Some("--magic-item-contracts") => magic_item_contracts(),
         Some("--cli-child") => {
             let name = arguments.next().expect("scenario");
             let session = session(&name);
-            if name == "equipment-roundtrip" {
+            if matches!(
+                name.as_str(),
+                "equipment-roundtrip" | "equipment-homebrew-roundtrip"
+            ) {
                 let mut listed = Vec::new();
                 let mut errors = Vec::new();
+                let list = if name == "equipment-homebrew-roundtrip" {
+                    vec![
+                        "beyond-gate",
+                        "magic-item",
+                        "list",
+                        "--homebrew",
+                        "only",
+                        "-o",
+                        "json",
+                    ]
+                } else {
+                    vec!["beyond-gate", "equipment", "list", "-o", "json"]
+                };
                 let code = beyond_gate_cli::run_with_session_input(
-                    ["beyond-gate", "equipment", "list", "-o", "json"],
+                    list,
                     &beyond_gate_cli::LiveReads,
                     &session,
                     &mut std::io::empty(),
                     &mut listed,
                     &mut errors,
                 );
-                assert_eq!(code, 0, "synthetic equipment list failed");
+                assert_eq!(code, 0, "synthetic list-to-show setup failed");
                 assert!(errors.is_empty());
             }
             let args = std::iter::once("beyond-gate".to_owned()).chain(arguments);
@@ -3632,7 +3775,7 @@ fn main() {
 fn item_search_contracts() {
     let equipment_args = json!({"name":"Invented dagger","cost_min":2.0,"cost_max":2.0,"weight_min":2.0,"weight_max":2.0,
                 "source_ids":[44],"source_category_ids":[1]});
-    let magic_args = json!({"name":"Invented dagger","type_ids":[9],"rarity_ids":[2,3],"tag_ids":[7],"magic_bonuses":[1],
+    let magic_args = json!({"homebrew":"exclude","name":"Invented dagger","type_ids":[9],"rarity_ids":[2,3],"tag_ids":[7],"magic_bonuses":[1],
                 "effect_type_id":1,"effect_subtype_id":312,"weapon_subtype_ids":[9],"armor_subtype_ids":[1],"condition_ids":[1],
                 "attached_spell_ids":[2618844],"source_ids":[44],"source_category_ids":[1],
                 "attunement":"yes","charges":"yes","partnered_content":"any"});
