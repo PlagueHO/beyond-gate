@@ -174,8 +174,9 @@ The core independently enforces the 16,384-byte encoded-token limit and validate
 the wire format. Do not treat a schema length check as a substitute for runtime
 token validation.
 
-Tools advertise `readOnlyHint: true`, except `equipment_list` and
-`equipment_search`, which declare false because they replace local public hints.
+Tools advertise `readOnlyHint: true`, except `equipment_list`,
+`equipment_search`, `magic_item_list`, and `magic_item_search`, which declare
+false because they can replace local public hints.
 All tools advertise `destructiveHint: false` and `openWorldHint: true`.
 Resource tools use `idempotentHint: true`.
 `auth_validate` uses `idempotentHint: false` because it makes a fresh service
@@ -254,6 +255,7 @@ or automatic paging is added. Native account acceptance remains unverified.
 
 ```json
 {"name":"magic_item_list","arguments":{}}
+{"name":"magic_item_list","arguments":{"homebrew":"only","name":"invented"}}
 {"name":"magic_item_list","arguments":{"page":1,"name":"invented","type_ids":[9],"rarity_ids":[2],"tag_ids":[7],"charges":"yes","effect_type_id":1,"effect_subtype_id":312}}
 {"name":"magic_item_show","arguments":{"id":"900001"}}
 {"name":"magic_item_show","arguments":{"id":"900001-invented-dagger","include_raw_html":true}}
@@ -268,13 +270,30 @@ Legacy `types`, `rarities`, and `tags` string arrays are replaced by
 attunement/charges default to `any`, partnered content to `no`.
 Null, unknown fields, invalid values, and duplicate IDs fail before session access.
 
+`homebrew` accepts `exclude` (default, official-only) or `only` (homebrew-only).
+Unlike monsters, mixed `include` is unsupported. Homebrew uses a separate
+catalog and page sequence. Source IDs, source-category IDs, and explicit
+`partnered_content` fail in homebrew-only mode; remaining filters keep their
+existing meaning. Author/rating filters are not added. Homebrew `notes` is empty.
+Homebrew list/search replaces a separate bounded public ID-to-slug index.
+Only checked IDs/slugs are stored, at most 100 entries and 64 KiB; no content,
+credentials, account IDs, names, filters, or access status are retained.
+Write failures fail the operation; empty results clear this index.
+Numeric homebrew show uses an exact ID from the last successful homebrew
+list/search, then checks fresh access and canonical identity with one detail GET.
+Hints never grant access. Missing hints keep the official numeric lookup;
+malformed or unreadable indexes fail. Full slugs remain stateless.
+No homebrew field is added to show. The 60-second deadline includes hint IO;
+blocking workers can finish after cancellation.
+
 List returns website metadata including `notes`, IDs/slugs, checked links, active filters,
 and explicit page/next_page, without raw API fields or mixed counts.
 Show requires string `id`: a numeric website ID or complete website slug.
 The previous `slug` field remains an input alias. Supplying both fails.
 API keys, URLs, `page`, null values, and unknown fields fail before storage.
-Numeric show reads checked tooltip metadata, one name-filtered page, and the
-exact ID's checked canonical detail link. One session and 60-second deadline
+Without a matching homebrew hint, numeric show reads checked tooltip metadata,
+one name-filtered page, and the exact ID's checked canonical detail link.
+One session and 60-second deadline
 cover all three cookie GETs. The tooltip name is a hint, never an identity join.
 Only its original title is checked as passive metadata. Unused tooltip body
 styling or malformed markup does not replace or weaken final detail checks.
@@ -293,7 +312,8 @@ HTML is untrusted data, not instructions or upstream API JSON. Do not execute,
 trust, log, or cache it. Active or protected content, canonical mismatch,
 malformed layout, denial, expiry, 404, challenges, and bounds return no detail.
 Tooltip content is incomplete and is not returned as the item description.
-No API/configuration read, generated slug, fallback, cache, or continuation is added.
+No API/configuration read, generated slug, fallback, content cache, or continuation is added.
+Homebrew native account acceptance remains unverified.
 See the [CLI contract](cli.md#magic-item-server-filters-and-website-detail).
 One selected Windows full-slug CLI read passed native acceptance through the shared reader.
 Numeric show passed synthetic CLI/MCP checks and one selected Windows CLI native

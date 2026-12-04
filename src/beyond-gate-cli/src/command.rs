@@ -487,6 +487,9 @@ fn item_search(magic: bool, name: &'static str) -> Command {
          Basic and Advanced Filters are sent as website query parameters before pagination.\n\
          Page defaults to 1. No pages are followed automatically.\n\
          Copy the numeric magic-item ID or complete slug to magic-item show.\n\
+         Homebrew only uses a separate catalog. Source, source-category, and partnered-content filters are unsupported there.\n\
+         Homebrew list/search replaces a separate public ID-to-slug index. Numeric homebrew show needs its last result; full slugs need no index.\n\
+         Attunement and charges default to any; official partnered content defaults to no.\n\
          Effect subtypes require their declared parent type and verified preload data."
         } else { "Returns displayed metadata and website links, not API definition keys or rules.\n\
          IDs are website filter option IDs, not ownership or access grants.\n\
@@ -518,6 +521,13 @@ fn item_search(magic: bool, name: &'static str) -> Command {
         );
     }
     if magic {
+        command = command.arg(
+            Arg::new("homebrew")
+                .long("homebrew")
+                .value_parser(["exclude", "only"])
+                .default_value("exclude")
+                .help("Official-only (default) or homebrew-only; no mixed catalog"),
+        );
         for (_, flag, _) in EFFECT_IDS {
             command = command.arg(Arg::new(flag).long(flag).value_name("ID")
                 .value_parser(clap::value_parser!(u32).range(1..))
@@ -529,11 +539,6 @@ fn item_search(magic: bool, name: &'static str) -> Command {
                     .long(flag)
                     .value_name("VALUE")
                     .value_parser(["yes", "no", "any"])
-                    .default_value(if flag == "partnered-content" {
-                        "no"
-                    } else {
-                        "any"
-                    })
                     .help("Website restriction: yes, no, or any"),
             );
         }

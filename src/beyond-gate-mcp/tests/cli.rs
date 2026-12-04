@@ -266,7 +266,9 @@ fn stdio_protocol_handles_discovery_and_strict_input() {
             tool["annotations"]["readOnlyHint"],
             !matches!(
                 tool["name"].as_str(),
-                Some("equipment_list" | "equipment_search")
+                Some(
+                    "equipment_list" | "equipment_search" | "magic_item_list" | "magic_item_search"
+                )
             )
         );
         assert_eq!(tool["annotations"]["destructiveHint"], false);

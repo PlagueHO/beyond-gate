@@ -1076,6 +1076,7 @@ fn magic_item_help_completions_and_invalid_usage() {
             assert!(help.contains("Page number"));
             assert!(help.contains("Advanced Filters"));
             assert!(help.contains("--attached-spell-id"));
+            assert!(help.contains("--homebrew"));
             assert!(help.contains("magic-item show"));
         } else {
             assert!(help.contains("<ID_OR_SLUG>"));
@@ -1102,6 +1103,8 @@ fn magic_item_help_completions_and_invalid_usage() {
         vec!["magic-item", "list", "--tag", " padded"],
         vec!["magic-item", "list", "--type", "Weapon", "--type", "weapon"],
         vec!["magic-item", "list", "--attunement", "true"],
+        vec!["magic-item", "list", "--homebrew", "include"],
+        vec!["magic-item", "list", "--homebrew", "ONLY"],
         vec!["magic-item", "list", "--source-id", "0"],
         vec!["magic-item", "list", "--type-id", "9", "--type-id", "9"],
         vec!["magic-item", "list", "--effect-subtype-id", "312"],
@@ -1120,6 +1123,19 @@ fn magic_item_help_completions_and_invalid_usage() {
         assert_eq!(output.status.code(), Some(2), "{args:?}");
         assert!(output.stdout.is_empty());
         assert!(!String::from_utf8_lossy(&output.stderr).contains("session_absent"));
+    }
+    for flag in ["--source-id", "--source-category-id", "--partnered-content"] {
+        let value = if flag == "--partnered-content" {
+            "no"
+        } else {
+            "1"
+        };
+        let output = run(&["magic-item", "list", "--homebrew", "only", flag, value]);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("filter confirmation is unsupported")
+        );
     }
     for shell in ["bash", "elvish", "fish", "powershell", "zsh"] {
         let output = run(&["completions", shell]);

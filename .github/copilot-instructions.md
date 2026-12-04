@@ -53,6 +53,10 @@ Beyond Gate is a native Rust CLI and local rmcp stdio server for authorized D&D 
 - Keep continuation explicit and tokens within 16 KiB; tokens are not grants or fetch URLs.
 - Do not add automatic continuation, bulk extraction, book-content caches, or unverified fallbacks.
 - Keep the equipment index limited to checked public ID/slug hints; report write failures.
+- Keep homebrew magic-item results separate from official results; reject
+  source/category IDs and explicit partnered-content in homebrew-only mode.
+- Keep homebrew magic-item hints separate from equipment hints. Hints are bounded
+  public ID/slug metadata, not content or access evidence.
 - Keep magic-item tooltip names as lookup hints, never identity joins or full descriptions.
 - Treat selected HTML as untrusted; preserve passive content and reject active/protected markup.
 - Do not widen the magic-only empty-paragraph repair to equipment or tooltip parsing.

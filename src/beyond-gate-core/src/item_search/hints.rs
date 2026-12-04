@@ -1,4 +1,4 @@
-//! Bounded public equipment ID/slug hints; never content, credentials, or access evidence.
+//! Bounded public item ID/slug hints; never content, credentials, or access evidence.
 
 use super::{MAX_RECORDS, SearchError, numeric_id, validate_slug};
 use crate::auth::session::Session;
@@ -83,6 +83,37 @@ pub(super) async fn resolve(session: &Session, id: &str) -> Result<String, Searc
 /// Returns only after the validated last-result index has been replaced.
 pub(super) async fn remember(session: &Session, value: Value) -> Result<Value, SearchError> {
     let path = path(session)?;
+    remember_at(path, value).await
+}
+
+/// Separates homebrew magic identities from equipment and from other fixture owners.
+pub(super) fn magic_path(session: &Session) -> Result<PathBuf, SearchError> {
+    Ok(path(session)?.with_extension("magic.json"))
+}
+
+/// An absent homebrew hint permits the existing official lookup, never a malformed index.
+pub(super) async fn resolve_magic(
+    session: &Session,
+    id: &str,
+) -> Result<Option<String>, SearchError> {
+    let path = magic_path(session)?;
+    let id = id.to_owned();
+    tokio::task::spawn_blocking(move || match load(&path, &id) {
+        Ok(slug) => Ok(Some(slug)),
+        Err(SearchError::MissingHint) => Ok(None),
+        Err(error) => Err(error),
+    })
+    .await
+    .map_err(SearchError::HintWorker)?
+}
+
+/// Replaces only the homebrew magic-item last-result index.
+pub(super) async fn remember_magic(session: &Session, value: Value) -> Result<Value, SearchError> {
+    remember_at(magic_path(session)?, value).await
+}
+
+/// Shares bounded atomic replacement across the two public identity indexes.
+async fn remember_at(path: PathBuf, value: Value) -> Result<Value, SearchError> {
     tokio::task::spawn_blocking(move || {
         save(&path, &value)?;
         Ok(value)

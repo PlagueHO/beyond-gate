@@ -396,6 +396,7 @@ before the website selects a page. It no longer filters a mixed API page locally
 
 ```text
 beyond-gate magic-item list [--page <PAGE>] [--name <NAME>]
+  [--homebrew <exclude|only>]
   [--type-id <ID>]... [--rarity-id <ID>]... [--tag-id <ID>]...
   [--charges <yes|no|any>] [--attunement <yes|no|any>]
   [--partnered-content <yes|no|any>] [--output <FORMAT>] [--no-headers]
@@ -412,6 +413,37 @@ weapon/armor subtypes, conditions, attached spells, sources/categories,
 defaults, and input bounds are in the linked website filter table.
 Legacy `--type`, `--rarity`, and `--tag` label flags are replaced by
 `--type-id`, `--rarity-id`, and `--tag-id`. Unknown flags fail explicitly.
+
+`--homebrew exclude` is the default and keeps the existing official catalog.
+`--homebrew only` reads one page from `/homebrew/magic-items`.
+The option follows the monster command pattern, but mixed `include` is not
+supported: these are separate catalogs with separate pagination.
+Homebrew accepts the same name, type, rarity, tag, bonus, effect, subtype,
+condition, attached-spell, attunement, and charges filters.
+Source IDs, source-category IDs, and any explicit partnered-content choice
+fail before session access in homebrew-only mode. These controls are absent
+from the homebrew form. Author and rating filters are not added.
+Homebrew rows return the same metadata fields; `notes` is empty because this
+listing has no notes field. No author or collection data is returned.
+
+```text
+beyond-gate magic-item list --homebrew only --name invented --output json
+beyond-gate magic-item show 900101 --output json
+beyond-gate magic-item show 900101-invented-dagger --output json
+```
+
+The IDs and name above are synthetic. Each successful homebrew list/search
+atomically replaces a separate public last-result ID-to-slug index, at most
+100 entries and 64 KiB. It stores only checked IDs/slugs, never names, content,
+credentials, account IDs, filters, or access status. Write failures fail the
+command. An empty result clears the index. Equipment uses its separate index.
+Numeric homebrew show needs its exact ID in this last result.
+A matching hint selects one canonical detail GET with fresh access and identity
+checks; it never grants access. Full slugs need no index or prior listing.
+An absent hint keeps the existing official numeric lookup described below.
+Malformed or unreadable indexes fail without fallback.
+The 60-second deadline includes hint IO. Blocking file workers can finish after
+cancellation. No homebrew selector is added to show.
 
 Table/TSV columns are `id`, `name`, `type`, `rarity`, `attunement`, and `notes`.
 There are no tags, source, or paging columns. JSON returns website entries,
@@ -430,7 +462,7 @@ beyond-gate magic-item show 253604
 
 API definition keys, URLs, and `--page` are rejected before session access.
 Full slugs keep one cookie GET to the fixed `/magic-items/<SLUG>` route.
-Numeric IDs use at most three cookie GETs under one fresh session and deadline:
+Numeric IDs without a homebrew hint use at most three cookie GETs under one fresh session and deadline:
 fixed numeric tooltip metadata, one name-filtered listing page, then canonical detail.
 The tooltip's checked name is a search hint, not an identity key or complete content.
 Its original title must be valid passive metadata. Unused tooltip body styling
@@ -441,7 +473,7 @@ Akmon's original detail failure was a stray closing `</p>`.
 The lookup uses page 1 with partnered content unrestricted, checks every row,
 and selects only the exact numeric ID's checked link. If the ID is absent,
 show fails explicitly; use the complete slug from list JSON instead.
-There is no generated slug, identifier cache, API scan, or automatic continuation.
+There is no generated slug, content cache, API scan, or automatic continuation.
 It returns `id`, `slug`, `name`, `source_url`, and `raw.description_html`.
 The description is complete checked HTML, not upstream API JSON.
 Unknown passive markup survives. One exact same-item `cobaltVcmList` registration
@@ -472,8 +504,9 @@ empty-paragraph repair, with matching identity/source, complete description
 presence, default raw_html absence, and empty stderr.
 The tooltip uses `application/x-javascript`; it is parsed as data without execution.
 Wider page coverage, live MCP acceptance, complete live filter enforcement,
-and real owned/shared behavior remain unverified. No fallback, rules engine, account
-write, cache, or automatic continuation is added.
+and real owned/shared behavior remain unverified. Homebrew account acceptance
+remains unverified. No fallback, rules engine, account write, content cache,
+or automatic continuation is added.
 See the [research notes](api-survey.md#magic-item-local-filter-research)
 and [MCP tools](mcp.md#magic_item_list-and-magic_item_show).
 

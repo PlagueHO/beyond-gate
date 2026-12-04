@@ -1020,6 +1020,10 @@ fn prepare_item_search<'a>(
     let equipment_query;
     let magic_query;
     if magic {
+        fields.extend(query_values::<String>(
+            arguments,
+            [("homebrew", "homebrew")],
+        ));
         fields.extend(query_values::<u32>(
             arguments,
             EFFECT_IDS.iter().map(|(f, a, _)| (*f, *a)),

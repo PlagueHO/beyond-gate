@@ -7,6 +7,14 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Magic-item list/search accepts `--homebrew exclude|only` and the matching MCP
+  field. Official-only remains the default; mixed `include` is unsupported.
+  Homebrew uses one separate website catalog page with existing supported
+  filters. Source/category IDs and explicit partnered-content filters fail.
+  Homebrew results replace a separate checked ID-to-slug index for numeric show;
+  full slugs need no prior list. Only IDs/slugs are stored, not content or access.
+  Show keeps fresh access, identity, and HTML checks. Equipment is unchanged.
+  Tests use synthetic data; native homebrew account acceptance is unverified.
 - Monster list accepts `--homebrew exclude|include|only` and the matching MCP
   `homebrew` field. The default stays official-only. Mixed and homebrew-only
   searches keep source filters and explicit pagination. Selected homebrew IDs

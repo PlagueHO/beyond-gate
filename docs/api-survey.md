@@ -53,6 +53,44 @@ Offline fixtures test selected boundaries and request counts. This evidence does
 not establish general native CLI/MCP account acceptance, sharing, or global
 resource coverage. See the [HTML source matrix](cli.md#output-formats).
 
+## Homebrew magic-item catalog
+
+Issue [#130](https://github.com/PlagueHO/beyond-gate/issues/130) adds a separate
+homebrew-only mode. Credential-free first-party form inspection returned HTTP 200
+for [official magic items](https://www.dndbeyond.com/magic-items) and
+[homebrew magic items](https://www.dndbeyond.com/homebrew/magic-items).
+Their GET forms use their own listing paths and separate page links.
+Neither form declares a homebrew toggle or mixed-result mode.
+The linked first-party `waterdeep` client and inline initialization did not
+establish a mixed request. This does not prove that no such source exists.
+The user selected `exclude|only`, with official-only as the default.
+
+The homebrew form includes the existing name, type, rarity, tags, magic bonus,
+effects, weapon/armor subtypes, conditions, attached spells, attunement, and
+charges controls. It has Author and Rating Threshold instead of Source,
+Source Category, and Partnered Content. The latter three inputs fail explicitly
+in homebrew-only mode; no new author/rating inputs are added.
+
+Homebrew listing rows are `li` children of the existing magic-item listing.
+Each has one `.list-row-magic-item-homebrew` with `data-type="magic-items"`
+and a checked `data-slug`. The `.list-row-name-primary-text a.link` points to
+canonical `/magic-items/<SLUG>`, not a homebrew detail path.
+`.list-row-name-secondary-text` displays rarity, type, and optional subtype,
+separated by bullet characters. `.list-row-attunement-primary-text` supplies
+attunement. Author and collection statistics are not output.
+This listing has no notes field, so notes are empty.
+A public synthetic-name no-match query returned `li.alert.no-results`.
+Only contract facts were retained, not real result rows or descriptions.
+
+The user approved reuse of the bounded public ID-to-slug index mechanism for
+homebrew numeric show. A separate last-result index stores only checked IDs/slugs.
+It is not a content cache or an access grant. The existing official numeric
+pipeline remains for IDs without hints; full slugs remain stateless.
+Malformed indexes fail rather than selecting another source.
+Synthetic tests cover list/search, no matches, explicit pages, identity checks,
+index replacement, numeric/full-slug show, and denial. No live account,
+protected detail, private/collected/shared acceptance, or credential read was used.
+
 ## Equipment and magic-item research
 
 Issue [#70](https://github.com/PlagueHO/beyond-gate/issues/70) requires raw JSON

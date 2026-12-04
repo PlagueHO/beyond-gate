@@ -596,7 +596,7 @@ fn pagination(
                 || url.fragment().is_some()
                 || url
                     .query_pairs()
-                    .any(|(key, _)| !known_control(&key, expected.path() == "/magic-items"))
+                    .any(|(key, _)| !known_control(&key, expected.path().ends_with("/magic-items")))
                 || pairs(&url) != pairs(expected)
             {
                 return Err(Failure::IncompleteResult);
@@ -644,7 +644,11 @@ fn identity(
         return Err(Failure::InvalidResponse);
     }
     let url = expected.join(href).map_err(|_| Failure::InvalidResponse)?;
-    let prefix = format!("{}/", expected.path());
+    let prefix = if expected.path() == "/homebrew/magic-items" {
+        "/magic-items/".to_owned()
+    } else {
+        format!("{}/", expected.path())
+    };
     let slug = url
         .path()
         .strip_prefix(&prefix)
@@ -680,7 +684,8 @@ pub(super) fn list(
         return Err(Failure::BrowserChallenge);
     }
     let types = filters(&document, url)?;
-    let magic = url.path() == "/magic-items";
+    let homebrew = url.path() == "/homebrew/magic-items";
+    let magic = homebrew || url.path() == "/magic-items";
     let listing = one(document.select(&selector(if magic {
         "ul.listing.listing-rpgmagic-item.rpgmagic-item-listing"
     } else {
@@ -712,7 +717,16 @@ pub(super) fn list(
     }
     if !empty {
         for wrapper in rows {
-            let row = if magic {
+            let row = if homebrew {
+                if wrapper.value().name() != "li" {
+                    return Err(Failure::InvalidResponse);
+                }
+                let row = one(wrapper.select(&selector(".list-row-magic-item-homebrew")?))?;
+                if row.value().attr("data-type") != Some("magic-items") {
+                    return Err(Failure::InvalidResponse);
+                }
+                row
+            } else if magic {
                 if wrapper.value().name() != "div"
                     || !wrapper
                         .value()
@@ -727,7 +741,7 @@ pub(super) fn list(
                 }
                 one(wrapper.select(&selector(".list-row-equipment")?))?
             };
-            let link = one(row.select(&selector(if magic {
+            let link = one(row.select(&selector(if magic && !homebrew {
                 ".item-name .name a.link"
             } else {
                 ".list-row-name-primary-text a.link"
@@ -736,13 +750,30 @@ pub(super) fn list(
             if !ids.insert(id.clone()) {
                 return Err(Failure::ConflictingIdentity);
             }
-            if let Some(row_slug) = row.value().attr("data-slug")
-                && row_slug != slug
-            {
+            let row_slug = row.value().attr("data-slug");
+            if (homebrew || row_slug.is_some()) && row_slug != Some(slug.as_str()) {
                 return Err(Failure::InvalidResponse);
             }
             let mut entry = json!({"id":id,"slug":slug,"name":text(link)?,"source_url":source_url});
-            if magic {
+            if homebrew {
+                let metadata = text(one(row.select(&selector(".list-row-name-secondary-text")?))?)?;
+                let parts: Vec<_> = metadata.split('\u{2022}').map(str::trim).collect();
+                let [rarity, item_type, _subtype] = parts.as_slice() else {
+                    return Err(Failure::InvalidResponse);
+                };
+                if rarity.is_empty() || item_type.is_empty() {
+                    return Err(Failure::InvalidResponse);
+                }
+                if !types.is_empty() && !types.iter().any(|t| t.eq_ignore_ascii_case(item_type)) {
+                    return Err(Failure::IncompleteResult);
+                }
+                entry["type"] = json!(item_type);
+                entry["rarity"] = json!(rarity);
+                entry["attunement"] = json!(text(one(
+                    row.select(&selector(".list-row-attunement-primary-text")?),
+                )?)?);
+                entry["notes"] = json!("");
+            } else if magic {
                 let item_type = text(one(row.select(&selector(".item-type .type")?))?)?;
                 if !types.is_empty() && !types.iter().any(|t| t.eq_ignore_ascii_case(&item_type)) {
                     return Err(Failure::IncompleteResult);

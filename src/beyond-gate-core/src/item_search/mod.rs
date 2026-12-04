@@ -110,12 +110,12 @@ impl fmt::Display for SearchError {
             Self::TooltipRead(e) => write!(f, "magic item tooltip read failed: {e}"),
             Self::LookupRead(e) => write!(f, "magic item lookup page read failed: {e}"),
             Self::MissingHint => f.write_str("equipment ID is not in the last list/search result; list equipment first or use its complete slug"),
-            Self::InvalidHints => f.write_str("invalid equipment ID-to-slug hints"),
-            Self::UnsupportedHintStorage => f.write_str("equipment hint storage requires a standard absolute per-user cache directory"),
-            Self::HintRead(_) => f.write_str("equipment hint index read failed"),
-            Self::HintWrite(_) => f.write_str("equipment hint index write failed"),
-            Self::HintWorker(_) => f.write_str("equipment hint index worker failed"),
-            Self::HintCleanup { .. } => f.write_str("equipment hint index write and temporary-file cleanup failed"),
+            Self::InvalidHints => f.write_str("invalid item ID-to-slug hints"),
+            Self::UnsupportedHintStorage => f.write_str("item hint storage requires a standard absolute per-user cache directory"),
+            Self::HintRead(_) => f.write_str("item hint index read failed"),
+            Self::HintWrite(_) => f.write_str("item hint index write failed"),
+            Self::HintWorker(_) => f.write_str("item hint index worker failed"),
+            Self::HintCleanup { .. } => f.write_str("item hint index write and temporary-file cleanup failed"),
         }
     }
 }
@@ -163,21 +163,30 @@ pub async fn equipment(
     .map_err(|_| SearchError::TimedOut)?
 }
 
-/// Searches one magic-item website page without raw detail or automatic paging.
+/// Searches one magic-item page and replaces public hints for homebrew-only results.
 ///
 /// # Errors
 ///
-/// Preserves typed input, source, session, completeness, and bound failures.
+/// Preserves typed input, source, session, completeness, hint-write, and bound failures.
 pub async fn magic_items(
     session: &Session,
     query: &MagicItemSearchQuery,
 ) -> Result<Value, SearchError> {
     query.validate()?;
     let url = query.url(WEBSITE)?;
-    read(session, &url, |body, _| {
-        website::list(body, &url, query.filters()?)
+    tokio::time::timeout(Duration::from_secs(60), async {
+        let value = read(session, &url, |body, _| {
+            website::list(body, &url, query.filters()?)
+        })
+        .await?;
+        if query.homebrew == query::HomebrewFilter::Only {
+            hints::remember_magic(session, value).await
+        } else {
+            Ok(value)
+        }
     })
     .await
+    .map_err(|_| SearchError::TimedOut)?
 }
 
 /// Checks a complete positive numeric website ID and lowercase hyphenated name.
@@ -221,12 +230,30 @@ pub fn validate_item_key(key: &str) -> Result<(), SearchError> {
 ///
 /// The optional adapter presentation of `raw_html` preserves the selected detail
 /// subtree. Returned HTML is untrusted data and must never be executed.
+/// Numeric IDs use exact homebrew last-result hints when present; otherwise the
+/// existing official lookup applies. Full slugs do not read hints. Every selected
+/// page still requires fresh access and canonical identity checks.
 ///
 /// # Errors
 ///
 /// Rejects invalid keys, identity mismatches, unsupported markup, and access failures.
 pub async fn show_magic_item(session: &Session, key: &str) -> Result<Value, SearchError> {
     validate_magic_item_key(key)?;
+    session.supported().map_err(SearchError::SessionRead)?;
+    tokio::time::timeout(Duration::from_secs(60), async {
+        let hint = if numeric_id(key) {
+            hints::resolve_magic(session, key).await?
+        } else {
+            None
+        };
+        show_magic_item_key(session, hint.as_deref().unwrap_or(key)).await
+    })
+    .await
+    .map_err(|_| SearchError::TimedOut)?
+}
+
+/// Reads a checked indexed slug or the existing stateless official lookup.
+async fn show_magic_item_key(session: &Session, key: &str) -> Result<Value, SearchError> {
     let mut url = reqwest::Url::parse(&format!("{WEBSITE}/magic-items/{key}"))
         .map_err(|_| SearchError::InvalidInput)?;
     if numeric_id(key) {
@@ -350,7 +377,7 @@ async fn resolve_magic_id(
         })?;
     let query = MagicItemSearchQuery {
         name: Some(tooltip::name(&bytes, id)?),
-        partnered_content: crate::monster::query::PartneredContent::Any,
+        partnered_content: Some(crate::monster::query::PartneredContent::Any),
         ..MagicItemSearchQuery::default()
     };
     query.validate()?;

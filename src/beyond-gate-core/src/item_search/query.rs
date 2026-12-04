@@ -73,6 +73,17 @@ pub const CHOICES: [(&str, &str, &str); 3] = [
     ),
 ];
 
+/// Selects one website catalog without merging independently paged sources.
+#[derive(Clone, Copy, Default, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum HomebrewFilter {
+    /// Preserves the official catalog as the default.
+    #[default]
+    Exclude,
+    /// Reads only the separate homebrew catalog.
+    Only,
+}
+
 /// One equipment search page with website range and source filters.
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -128,6 +139,8 @@ impl Default for EquipmentSearchQuery {
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct MagicItemSearchQuery {
+    /// Official-only by default; only selects the separate homebrew catalog.
+    pub homebrew: HomebrewFilter,
     /// One-based website page, default 1.
     #[schemars(range(min = 1, max = 1_000_000))]
     pub page: u32,
@@ -177,14 +190,17 @@ pub struct MagicItemSearchQuery {
     pub attunement: PartneredContent,
     /// Website charges choice, default any.
     pub charges: PartneredContent,
-    /// Website partnered-content choice, default no.
-    pub partnered_content: PartneredContent,
+    /// Official website choice, default no; unsupported for the homebrew catalog.
+    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "PartneredContent")]
+    pub partnered_content: Option<PartneredContent>,
 }
 
 impl Default for MagicItemSearchQuery {
     /// Preserves website defaults without changing API local-query defaults.
     fn default() -> Self {
         Self {
+            homebrew: HomebrewFilter::Exclude,
             page: 1,
             name: None,
             type_ids: vec![],
@@ -201,7 +217,7 @@ impl Default for MagicItemSearchQuery {
             effect_subtype_id: None,
             attunement: PartneredContent::Any,
             charges: PartneredContent::Any,
-            partnered_content: PartneredContent::No,
+            partnered_content: None,
         }
     }
 }
@@ -343,6 +359,13 @@ impl MagicItemSearchQuery {
     /// Rejects invalid pages, text, IDs, bonuses, or unpaired subtypes.
     pub fn validate(&self) -> Result<(), SearchError> {
         validate(self.page, self.name.as_deref(), &self.id_values())?;
+        if self.homebrew == HomebrewFilter::Only
+            && (!self.source_ids.is_empty()
+                || !self.source_category_ids.is_empty()
+                || self.partnered_content.is_some())
+        {
+            return Err(SearchError::UnsupportedFilter);
+        }
         if self.magic_bonuses.iter().any(|n| !(1..=3).contains(n))
             || self.effect_type_id == Some(0)
             || self.effect_subtype_id == Some(0)
@@ -355,7 +378,16 @@ impl MagicItemSearchQuery {
 
     /// Builds website parameters with explicit three-state choices.
     pub(crate) fn url(&self, origin: &str) -> Result<reqwest::Url, SearchError> {
-        let mut url = url("/magic-items", origin, self.page, self.name.as_deref())?;
+        let mut url = url(
+            if self.homebrew == HomebrewFilter::Only {
+                "/homebrew/magic-items"
+            } else {
+                "/magic-items"
+            },
+            origin,
+            self.page,
+            self.name.as_deref(),
+        )?;
         ids(&mut url, &MAGIC_IDS, &self.id_values());
         for ((_, _, key), value) in EFFECT_IDS
             .iter()
@@ -365,11 +397,14 @@ impl MagicItemSearchQuery {
                 url.query_pairs_mut().append_pair(key, &value.to_string());
             }
         }
-        for ((_, _, key), choice) in
-            CHOICES
-                .iter()
-                .zip([self.attunement, self.charges, self.partnered_content])
-        {
+        for ((_, _, key), choice) in CHOICES.iter().zip([
+            self.attunement,
+            self.charges,
+            self.partnered_content.unwrap_or(PartneredContent::No),
+        ]) {
+            if self.homebrew == HomebrewFilter::Only && *key == "filter-partnered-content" {
+                continue;
+            }
             url.query_pairs_mut().append_pair(
                 key,
                 match choice {
@@ -384,7 +419,13 @@ impl MagicItemSearchQuery {
 
     /// Reports website selectors independently of the API local filters.
     pub(crate) fn filters(&self) -> Result<Value, SearchError> {
-        filters(self)
+        let mut value = filters(self)?;
+        if self.homebrew == HomebrewFilter::Exclude {
+            value["partnered_content"] =
+                serde_json::to_value(self.partnered_content.unwrap_or(PartneredContent::No))
+                    .map_err(|_| SearchError::InvalidInput)?;
+        }
+        Ok(value)
     }
 }
 
@@ -402,7 +443,7 @@ pub(crate) fn allowed_url(url: &reqwest::Url) -> bool {
 
     let magic = match url.path() {
         "/equipment" => false,
-        "/magic-items" => true,
+        "/magic-items" | "/homebrew/magic-items" => true,
         _ => return false,
     };
     let mappings: &[(&str, &str, &str)] = if magic { &MAGIC_IDS } else { &EQUIPMENT_IDS };
@@ -466,9 +507,13 @@ pub(crate) fn allowed_url(url: &reqwest::Url) -> bool {
             return false;
         }
     }
+    let homebrew = url.path() == "/homebrew/magic-items";
+    if homebrew {
+        fields.insert("homebrew".to_owned(), json!("only"));
+    }
     fields.contains_key("page")
         && if magic {
-            fields.contains_key("partnered_content")
+            (homebrew || fields.contains_key("partnered_content"))
                 && serde_json::from_value::<MagicItemSearchQuery>(fields.into())
                     .is_ok_and(|q| q.validate().is_ok())
         } else {
