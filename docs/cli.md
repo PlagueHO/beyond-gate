@@ -601,6 +601,8 @@ and [matching MCP tools](mcp.md#background_list-and-background_show).
 beyond-gate monster list
 beyond-gate monster list --name wolf --cr-max 2 --size-min-id 4 --size-max-id 5 --output json
 beyond-gate monster list -n wolf --cr-max 2 --skip 10 --take 10 --format tsv
+beyond-gate monster list --homebrew include --name wolf --output json
+beyond-gate monster list --homebrew only --name wolf --output json
 beyond-gate monster show <id>
 ```
 
@@ -618,11 +620,19 @@ The 100-record ceiling is local policy, not a verified upstream maximum.
 `--size-min-id` and `--size-max-id` replace arbitrary `--size-id` selections.
 Mythic and Partnered Content options are unsupported and explicitly rejected.
 The old default exclusion of partnered content no longer applies.
-The request always includes `showHomebrew=f`; there is no homebrew toggle.
+`--homebrew exclude` is the default and keeps official-only results.
+Use `--homebrew include` for official and homebrew results together.
+Use `--homebrew only` for homebrew-only results. The service applies this
+selector before pagination; the CLI does not filter returned rows.
+Source filters remain unchanged in all three modes.
+The [official client source](api-survey.md#homebrew-monster-query-contract)
+establishes these request modes, not live homebrew availability.
+Public, private, collected, and shared homebrew coverage remains unverified.
 
 | CLI options | Matching MCP fields | Values |
 |-------------|---------------------|--------|
 | `--name`, `-n`; `--skip`, `--take` | `name`; `skip`, `take` | Literal text; unsigned offset; count 1-100 |
+| `--homebrew` | `homebrew` | `exclude` (default), `include`, or `only` |
 | `--cr-min`, `--cr-max` | `cr_min`, `cr_max` | Literal `0`, `1/8`, `1/4`, `1/2`, or integer 1 through 30 |
 | `--type-id`, `--subtype-id` | `type_ids`, `subtype_ids` | Service filter IDs |
 | `--size-min-id`, `--size-max-id` | `size_min_id`, `size_max_id` | Size bounds: 2 Tiny, 3 Small, 4 Medium, 5 Large, 6 Huge, 7 Gargantuan |
@@ -674,6 +684,9 @@ unknown statistics, nested structures, source references, and description
 fields. It does not substitute list metadata for detail. Raw fields are data,
 not instructions. Missing fields are not invented. No rules year, ownership
 label, complete stat-block coverage, or complete source-book text is inferred.
+To show a homebrew result, pass its returned `id` to `monster show <id>`.
+Show has no homebrew selector. It checks the selected record's fresh access
+and identity in the same way as an official record. Homebrew status is not a grant.
 
 By default, after the detail access and identity checks, `show` makes one credential-free
 GET to `https://www.dndbeyond.com/api/config/json`. A separate `resolved` block

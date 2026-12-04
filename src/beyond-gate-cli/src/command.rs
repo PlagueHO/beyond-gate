@@ -725,6 +725,14 @@ fn monster_list() -> Command {
             .help("Search by monster name; at most 256 bytes"),
     )
     .arg(
+        Arg::new("homebrew")
+            .long("homebrew")
+            .value_name("SCOPE")
+            .value_parser(["exclude", "include", "only"])
+            .default_value("exclude")
+            .help("Exclude homebrew, include it with official monsters, or search homebrew only"),
+    )
+    .arg(
         Arg::new("skip")
             .long("skip")
             .default_value("0")

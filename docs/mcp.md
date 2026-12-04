@@ -429,6 +429,8 @@ identity coverage, and real sharing remain unverified. See the
 {"name":"monster_list","arguments":{}}
 {"name":"monster_list","arguments":{"name":"wolf","cr_max":"2","size_min_id":4,"size_max_id":5,"legendary":false}}
 {"name":"monster_list","arguments":{"name":"wolf","skip":10,"take":10}}
+{"name":"monster_list","arguments":{"name":"wolf","homebrew":"include"}}
+{"name":"monster_list","arguments":{"name":"wolf","homebrew":"only"}}
 {"name":"monster_show","arguments":{"id":"17"}}
 ```
 
@@ -439,6 +441,10 @@ filter fields in the [shared input table](cli.md#monster-pages-and-detail).
 `page`, `size_ids`, `mythic`, and `partnered_content` are rejected.
 Size bounds use `size_min_id` and `size_max_id`, from 2 Tiny through 7 Gargantuan.
 The old default exclusion of partnered content no longer applies.
+`homebrew` accepts `exclude` (default, official only), `include` (official and
+homebrew), or `only` (homebrew only). Source filters remain unchanged.
+Use a returned homebrew ID with `monster_show`; show has no homebrew selector.
+Homebrew status does not change access checks or grant detail access.
 CR bounds are literal strings, not service IDs. ID arrays permit at most 50
 unique positive `u32` values per field and 256 total. Numeric AC/average-HP and
 size bounds must be ordered. Legendary and lair selectors are optional booleans.
@@ -486,7 +492,8 @@ and unchanged `raw`, but omits `resolved`. This is an explicit backup, not an
 automatic fallback after a lookup failure. `raw` defaults to false and rejects
 null, strings, and numbers. Access checks and existing limits apply in both modes.
 
-List makes one bearer JSON collection GET with `showHomebrew=f`.
+List makes one bearer JSON collection GET. `homebrew: "exclude"` sends
+`showHomebrew=f`; `"include"` omits that key; `"only"` sends `showHomebrew=t`.
 It does not retrieve HTML, use an HTML fallback, filter locally, or fill pages.
 Even an empty result requires valid JSON pagination and an empty access map.
 Response offsets and sizes must match the request. Row counts must match the
@@ -510,6 +517,9 @@ MCP cancellation drops the read.
 These are local limits. Official client source establishes filter request
 construction, including Tags and Source Category. Approved user-run probes
 checked selected type/CR queries and a JSON empty result.
+The [official homebrew query source](api-survey.md#homebrew-monster-query-contract)
+establishes the three request modes. Live public, private, collected, and shared
+homebrew availability remains unverified.
 They do not prove full live filter enforcement, large batches, native
 account acceptance, owned/shared access, complete stat-block coverage, or full
 source-book text. See [evidence](api-survey.md#json-only-monster-query-contract)

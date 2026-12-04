@@ -1541,6 +1541,73 @@ fn monster_contracts() {
         (
             "monster-normal",
             "monster_list",
+            json!({"homebrew":"exclude"}),
+            vec!["monster", "list", "--homebrew", "exclude", "-o", "json"],
+        ),
+        (
+            "monster-normal",
+            "monster_list",
+            json!({"homebrew":"include","skip":2,"take":2}),
+            vec![
+                "monster",
+                "list",
+                "--homebrew",
+                "include",
+                "--skip",
+                "2",
+                "--take",
+                "2",
+                "-o",
+                "json",
+            ],
+        ),
+        (
+            "monster-normal",
+            "monster_list",
+            json!({"homebrew":"only","source_ids":[7],"legendary":false}),
+            vec![
+                "monster",
+                "list",
+                "--homebrew",
+                "only",
+                "--source-id",
+                "7",
+                "--legendary",
+                "false",
+                "-o",
+                "json",
+            ],
+        ),
+        (
+            "monster-normal",
+            "monster_list",
+            json!({"homebrew":"only","name":"missing"}),
+            vec![
+                "monster",
+                "list",
+                "--homebrew",
+                "only",
+                "--name",
+                "missing",
+                "-o",
+                "json",
+            ],
+        ),
+        (
+            "monster-normal",
+            "monster_show",
+            json!({"id":"117"}),
+            vec!["monster", "show", "117"],
+        ),
+        (
+            "monster-normal",
+            "monster_show",
+            json!({"id":"117","raw":true}),
+            vec!["monster", "show", "117", "--raw", "-o", "json"],
+        ),
+        (
+            "monster-normal",
+            "monster_list",
             json!({}),
             vec!["monster", "list", "-o", "json"],
         ),
@@ -1734,6 +1801,14 @@ fn monster_contracts() {
         assert!(output.stderr.is_empty());
         let cli_value: Value = serde_json::from_slice(&output.stdout).expect("CLI JSON");
         let raw = arguments["raw"] == true;
+        let homebrew_detail = arguments["id"] == "117";
+        let expected_homebrew_page = match arguments["homebrew"].as_str() {
+            Some("exclude") => Some((json!(["17", "18", "19"]), 0, 10, 3, None)),
+            Some("include") => Some((json!(["19", "117"]), 2, 2, 5, Some(4))),
+            Some("only") if arguments["name"] == "missing" => Some((json!([]), 0, 10, 0, None)),
+            Some("only") => Some((json!(["117", "118"]), 0, 10, 2, None)),
+            _ => None,
+        };
         let (output, messages) = mcp_tool(scenario, tool, arguments, false);
         assert!(output.status.success());
         assert!(output.stderr.is_empty());
@@ -1746,7 +1821,25 @@ fn monster_contracts() {
             serde_json::from_str(result["content"][0]["text"].as_str().expect("JSON"))
                 .expect("MCP JSON");
         assert_eq!(value, cli_value);
+        if let Some((ids, skip, take, total, next_skip)) = expected_homebrew_page {
+            let actual_ids: Vec<_> = value["entries"]
+                .as_array()
+                .expect("entries")
+                .iter()
+                .map(|entry| &entry["id"])
+                .collect();
+            assert_eq!(json!(actual_ids), ids, "{command:?}");
+            assert_eq!(
+                value["pagination"],
+                json!({"skip":skip,"take":take,"total":total,"next_skip":next_skip}),
+                "{command:?}"
+            );
+        }
         if tool == "monster_show" {
+            if homebrew_detail {
+                assert_eq!(value["id"], "117");
+            }
+            assert_eq!(value["raw"]["isHomebrew"], homebrew_detail);
             assert_eq!(value["raw"]["stats"][0]["statId"], 1);
             assert_eq!(value["raw"]["stats"][0]["value"], 12);
             assert!(value["raw"]["stats"][0].get("name").is_none());
@@ -1813,6 +1906,18 @@ fn monster_contracts() {
                 }
             );
             if name == "monster_list" {
+                let homebrew = &schema["properties"]["homebrew"];
+                assert_eq!(homebrew["default"], "exclude");
+                let choices = &schema["$defs"]["HomebrewFilter"]["oneOf"];
+                assert_eq!(
+                    choices
+                        .as_array()
+                        .expect("homebrew choices")
+                        .iter()
+                        .map(|choice| choice["const"].clone())
+                        .collect::<Vec<_>>(),
+                    vec![json!("exclude"), json!("include"), json!("only")]
+                );
                 assert_eq!(schema["properties"]["name"]["type"], "string");
                 assert_eq!(schema["properties"]["skip"]["minimum"], 0);
                 assert_eq!(schema["properties"]["take"]["minimum"], 1);
@@ -1830,6 +1935,11 @@ fn monster_contracts() {
     }
     for (tool, arguments) in [
         ("monster_list", json!({"unknown":true})),
+        ("monster_list", json!({"homebrew":null})),
+        ("monster_list", json!({"homebrew":true})),
+        ("monster_list", json!({"homebrew":1})),
+        ("monster_list", json!({"homebrew":"invalid"})),
+        ("monster_list", json!({"homebrew":"Include"})),
         ("monster_list", json!({"id":"17"})),
         ("monster_list", json!({"name":null})),
         ("monster_list", json!({"name":""})),
@@ -1867,6 +1977,7 @@ fn monster_contracts() {
         ("monster_show", json!({"id":"0"})),
         ("monster_show", json!({"id":"18446744073709551616"})),
         ("monster_show", json!({"id":"17","name":"beast"})),
+        ("monster_show", json!({"id":"117","homebrew":"only"})),
         ("monster_show", json!({"id":"17","raw":null})),
         ("monster_show", json!({"id":"17","raw":"true"})),
         ("monster_show", json!({"id":"17","raw":1})),
@@ -1926,6 +2037,46 @@ fn monster_contracts() {
         }
     }
     for (scenario, command, tool, arguments, expected, exit_code) in [
+        (
+            "monster-denied",
+            vec!["monster", "show", "117"],
+            "monster_show",
+            json!({"id":"117"}),
+            "access_denied",
+            1,
+        ),
+        (
+            "monster-denied-code",
+            vec!["monster", "show", "117", "--raw"],
+            "monster_show",
+            json!({"id":"117","raw":true}),
+            "monster access denied",
+            1,
+        ),
+        (
+            "monster-unsupported",
+            vec!["monster", "show", "117"],
+            "monster_show",
+            json!({"id":"117"}),
+            "not supported",
+            1,
+        ),
+        (
+            "monster-missing-access",
+            vec!["monster", "list", "--homebrew", "only", "-o", "json"],
+            "monster_list",
+            json!({"homebrew":"only"}),
+            "invalid monster response",
+            1,
+        ),
+        (
+            "monster-changed",
+            vec!["monster", "show", "117"],
+            "monster_show",
+            json!({"id":"117"}),
+            "invalid monster response",
+            1,
+        ),
         (
             "monster-normal",
             vec!["monster", "show", "99"],

@@ -331,8 +331,11 @@ a product URL override.
 List uses a shared strict query model and JSON Schema for both adapters.
 It maps literal CR bounds, repeated service selector IDs, size and AC/HP bounds,
 and optional legendary/lair booleans to the official client's query keys.
-It makes one bearer JSON collection GET with explicit `skip`/`take` and fixed
-`showHomebrew=f`. There is no monster HTML reader, form validation, fallback,
+It makes one bearer JSON collection GET with explicit `skip`/`take`.
+Homebrew scope defaults to `exclude` (`showHomebrew=f`); `include` omits that
+key, and `only` sends `showHomebrew=t`. Source filters remain unchanged.
+Homebrew IDs use the same detail reader and fresh access check as official IDs.
+There is no monster HTML reader, form validation, fallback,
 selected-ID discovery, or local filtering. The source-book cookie guard is
 unchanged. Mythic and Partnered Content inputs are rejected; the old partnered
 exclusion is not preserved. Tags and Source Category remain supported.

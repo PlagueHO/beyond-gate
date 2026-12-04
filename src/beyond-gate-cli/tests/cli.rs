@@ -776,6 +776,7 @@ fn monster_help_and_invalid_usage() {
         let help = String::from_utf8_lossy(&output.stdout);
         assert!(help.contains("monster"));
         assert_eq!(help.contains("--raw"), action == "show");
+        assert_eq!(help.contains("--homebrew"), action == "list");
     }
     for arguments in [
         vec!["monster"],
@@ -831,6 +832,10 @@ fn monster_help_and_invalid_usage() {
         vec!["monster", "list", "--output", "json", "--no-headers"],
         vec!["monster", "list", "--output", "yaml"],
         vec!["monster", "list", "--homebrew"],
+        vec!["monster", "list", "--homebrew", "true"],
+        vec!["monster", "list", "--homebrew", "invalid"],
+        vec!["monster", "list", "--homebrew", "Include"],
+        vec!["monster", "show", "117", "--homebrew", "only"],
         vec!["monster", "list", "--raw"],
         vec!["monster", "show", "17", "--raw=false"],
     ] {
@@ -850,6 +855,10 @@ fn monster_help_and_invalid_usage() {
             "take",
             "size-min-id",
             "size-max-id",
+            "homebrew",
+            "exclude",
+            "include",
+            "only",
             "raw",
         ] {
             assert!(text.contains(expected), "{shell}: {expected}");
