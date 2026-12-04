@@ -1493,6 +1493,40 @@ classifications, and a zero live request budget. They do not contain child
 arguments, exception details, credentials, account names, resource identifiers,
 private URLs, response bodies, or book text. No raw transcript is uploaded.
 
+## Shared input for approved live suites
+
+Get separate explicit approval for each live suite's hosts, operations, request
+budget, stop conditions, and cleanup. Input reuse does not authorize another scope.
+Do not run live suites during offline validation.
+
+Before an approved live session, open an unrecorded interactive PowerShell 7 terminal.
+Use PowerShell 7.4 or later for the Pester suites.
+Ask once for `CobaltSession` with masked input in that terminal.
+Assign the value directly to the process environment.
+Run each separately approved suite in the same terminal with `-UseEnvironment`.
+Reuse the value only for that session.
+
+This example runs only the separately approved five-attempt API scope:
+
+```powershell
+try {
+    $env:BEYOND_GATE_COBALT_SESSION = Read-Host -Prompt 'CobaltSession' -MaskInput
+    & .\scripts\test-live-api.ps1 -ApproveLive -UseEnvironment
+    if ($LASTEXITCODE -ne 0) { throw 'Approved live API suite failed.' }
+}
+finally {
+    if (Test-Path Env:\BEYOND_GATE_COBALT_SESSION) {
+        Remove-Item Env:\BEYOND_GATE_COBALT_SESSION
+    }
+}
+```
+
+Keep the `finally` cleanup for success, failure, and cancellation.
+Do not print or save the value or put it in commands, chat, logs, or reports.
+Do not set it in user-wide or machine-wide environment storage.
+Offline Pester checks must not request or use a real session value.
+The separate ignored authentication probe does not support this environment input.
+
 ## Live public and authenticated API integration
 
 This separate opt-in Pester suite sends real D&D Beyond requests through the
