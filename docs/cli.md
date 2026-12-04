@@ -108,6 +108,42 @@ operation. The CLI does not infer a source URL from an identifier.
 | [`mcp install`](#mcp-install) | Register the server with a local client | Implemented; confirms before writing |
 | [`completions`](#completions) | Generate a shell completion script | Implemented |
 
+## List name filters
+
+Every resource `list` command accepts `--name <NAME>` or `-n <NAME>`.
+Existing server and website filters keep their matching and pagination behavior.
+No command searches additional pages automatically.
+
+| Commands | Name search and result scope |
+|---|---|
+| `character list` | Local name match after validation of the complete account collection, at most 100 records |
+| `campaign list` | Local name match in the selected standard or active collection, at most 100 records; no rosters |
+| `species list` | Local name match on the checked fixed website page, at most 1,000 cards; observed pagination fails |
+| `book list` | Local title match after full Web-catalog and ownership validation; catalog cap 1,000 records |
+| `class list`, `subclass list` | Existing local name match after bounded complete discovery; parent selectors and sort order stay unchanged |
+| `monster list` | Existing server-side literal search before explicit `--skip` / `--take` pagination |
+| `spell list` | Existing website name filter before explicit `--page` pagination |
+| `equipment list`, `magic-item list` | Existing website name filters before explicit `--page` pagination |
+| `feat list`, `background list` | Existing website name filters on bounded collections |
+
+The new character, campaign, species, and book filters use case-insensitive
+literal substring matching. `vented` matches `Invented`. Book searches match
+`title`; the other three match `name`, not raw fields, IDs, or source labels.
+Lowercase conversion does not remove accents or normalize Unicode.
+Wildcards, regular expressions, and fuzzy matching are not supported.
+Use nonempty, unpadded text without control characters, at most 256 UTF-8 bytes.
+Invalid filters fail before session access with exit code 2.
+
+Local filters preserve row data, order, and duplicate names. Missing names do not
+match a supplied filter; without a filter, they remain in the result.
+No matches returns a successful empty list in the selected output format.
+All source validation and limits apply before filtering. An invalid or incomplete
+source still fails, even when the filter would exclude its records.
+An empty local result means no match in the validated returned collection.
+It does not prove that no match exists in data that was not fetched.
+These four new filters are CLI-only; matching MCP tool inputs remain unchanged.
+`book outline` does not accept `--name`.
+
 ## Output formats
 
 Every list command and `book outline` defaults to a text table with column
@@ -767,13 +803,16 @@ unverified. More live account tests require separate approval.
 
 ```text
 beyond-gate species list
+beyond-gate species list --name origin
 beyond-gate species list --output json
 beyond-gate species show 17
 ```
 
 List returns an array with `id`, `name`, `source`, `source_url`, and
-`is_legacy`. It parses the fixed public page. The site search is client-side,
-so no search filter or paging input is inferred. Show defaults to labelled text and
+`is_legacy`. It parses the fixed public page. `--name` / `-n` applies the
+[local matching rule](#list-name-filters) to checked card names. No server-side
+name query or paging input is inferred. Observed pagination fails; the filter
+does not search another page. Show defaults to labelled text and
 adds `raw`, which preserves the selected source record and unknown fields.
 IDs are positive canonical decimal integers that fit `u64`. List defaults to
 a table. Both commands support `--output` / `-o`, the `--format` alias, and
@@ -1041,13 +1080,16 @@ There are no account, URL, or fixture options.
 ### character list
 
 ```text
-beyond-gate character list [-o, --output <FORMAT>] [--no-headers]
+beyond-gate character list [--name <NAME>] [-o, --output <FORMAT>] [--no-headers]
+beyond-gate character list -n hero -o json
 ```
 
 Lists character summaries. No positional arguments are required.
 Table and TSV columns are `id`, `name`, and `source_url`, in that order.
 JSON is an array of [character objects](#character-and-campaign-objects), including
 the structured `raw` field. Source order is preserved.
+`--name` / `-n` uses the [local matching rule](#list-name-filters) on validated
+character names. Missing names do not match; raw fields are not searched.
 
 The operation requests the account's default character collection. It accepts
 only a complete response with zero offset, a total matching the returned count,
@@ -1073,7 +1115,8 @@ use code 1.
 ### campaign list
 
 ```text
-beyond-gate campaign list [--active-only] [-o, --output <FORMAT>] [--no-headers]
+beyond-gate campaign list [--active-only] [--name <NAME>] [-o, --output <FORMAT>] [--no-headers]
+beyond-gate campaign list --active-only -n invented -o json
 ```
 
 Lists campaigns without loading rosters. `--active-only` selects the active
@@ -1083,6 +1126,9 @@ is used. No positional arguments are required. Table and TSV columns are
 `character_ids`, in that order. JSON is an array of
 [campaign objects](#character-and-campaign-objects), including `raw`.
 The `character_ids` value is `null` because the list does not load a roster.
+`--name` / `-n` uses the [local matching rule](#list-name-filters) on campaign
+names after validation. With `--active-only`, it searches only the active
+collection. Missing names do not match. No other collection or roster is fetched.
 
 The source response is bounded to 100 records. Invalid options fail with code 2.
 Session, transport, malformed-response, and limit failures use code 1 without a
@@ -1110,7 +1156,8 @@ failures use code 1.
 ### book list
 
 ```text
-beyond-gate book list [--format <FORMAT>] [--no-headers]
+beyond-gate book list [--name <NAME>] [--format <FORMAT>] [--no-headers]
+beyond-gate book list -n invented -o json
 ```
 
 Lists Web-catalog book metadata and separate access observations. No positional arguments are
@@ -1118,6 +1165,10 @@ required. Table and TSV columns are `id`, `title`, `access`, and `source_url`, i
 that order. JSON is an array of [book objects](#book-objects), including `evidence`.
 Catalog visibility and prior purchase or sharing observations do not grant access
 to a later read.
+`--name` / `-n` uses the [local matching rule](#list-name-filters) on book
+titles after complete catalog, configuration, and ownership validation.
+Matching entries keep all access observations and evidence. No additional
+discovery or book content is fetched.
 
 Windows discovery uses fixed public configuration, source, and ownership GETs without retries or
 automatic continuation. The complete operation has a 30-second deadline. Each

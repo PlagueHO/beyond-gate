@@ -40,6 +40,25 @@ Describe 'Inventory and safe reporting' -Tag 'Harness' {
             $case.data.arguments | Should -Contain '--unexpected'
         }
     }
+    It 'exercises each new local name filter once before session access' {
+        $nameCases = @($cases | Where-Object { $_.id.EndsWith('.name-filter') })
+        $nameCases.Count | Should -Be 4
+        foreach ($resource in @('character', 'campaign', 'species', 'book')) {
+            $case = @($nameCases | Where-Object id -CEQ "cli.$resource.list.name-filter")
+            $case.Count | Should -Be 1
+            $case[0].class | Should -BeExactly 'cli'
+            ($case[0].data.arguments -join '|') |
+                Should -BeExactly "--auth-prompt|$resource|list|--name| padded"
+            $case[0].data.code | Should -Be 2
+            $case[0].data.error |
+                Should -BeExactly 'nonempty unpadded text without controls, at most 256 UTF-8 bytes'
+            $help = @($cases | Where-Object id -CEQ "cli.help.$resource.list")
+            $help.Count | Should -Be 1
+            ($help[0].data.arguments -join '|') |
+                Should -BeExactly "$resource|list|--name|Invented|--help"
+            $help[0].data.code | Should -Be 0
+        }
+    }
     It 'preserves classifications and full-coverage exit rules' {
         $cases.Count | Should -BeGreaterOrEqual 150
         (Get-E2eReport $cases).full_coverage | Should -BeFalse

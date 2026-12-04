@@ -15,6 +15,11 @@ coverage. The shared process suite keeps a zero live-request budget. Its
 credential-free contracts reject extra
 input for all three book commands and their MCP tools before session access.
 They do not call character, campaign, or book operations with valid input.
+Each new local `--name` filter has one PowerShell validation case for
+`character list`, `campaign list`, `species list`, and `book list`.
+These cases reject padded names before hidden input or session access.
+The existing help cases also pass valid `--name` values.
+Synthetic Rust process tests check matching results, output formats, and read limits.
 
 The [issue #27 plan](https://github.com/PlagueHO/beyond-gate/issues/27) permits
 this blocked-first stage. It does not authorize live tests. A supplied cookie
@@ -1563,8 +1568,8 @@ that every memory copy can be erased.
 
 Exit 0 means the complete production API contract passed. Any missing input,
 rejected session, denial, timeout, malformed response, contract failure, build
-failure, or test failure returns a nonzero exit code. Output contains only fixed
-status and failure labels. Optional JSON reports contain the fixed scope and
+failure, or test failure returns a nonzero exit code. Pester-style output contains
+only counts and fixed failure labels. Optional JSON reports contain the fixed scope and
 maximum budget, not an observed attempt count or raw Pester records. Credentials,
 bearers, account identifiers, ownership details, book metadata, response bodies,
 and raw child diagnostics are not printed or saved.
@@ -1762,11 +1767,11 @@ The runners reject a missing version instead of installing during a test.
 `test-e2e.ps1` and `test-e2e-harness.ps1` remain the public commands.
 Their configuration lives in `scripts\e2e\pester.psm1`, not in test files.
 It uses `New-PesterConfiguration` and parameterized containers.
-Raw Pester output, CI error annotations, debug output, code coverage, and XML
-test-result exports are disabled. Assertion errors can contain actual values.
-Do not enable raw exports for capability tests or upload Pester result objects.
-The capability runner publishes only the existing allowlisted JSON schema.
-The harness runner prints fixed synthetic test names and classifications.
+The runners print Pester-style start, failure, and count summaries on stderr.
+Failure details use fixed safe labels. The capability runner keeps its allowlisted
+JSON schema on stdout. Raw Pester output, CI error annotations, debug output,
+code coverage, and XML test-result exports are disabled. Assertion errors can
+contain actual values. Do not enable raw exports or upload Pester result objects.
 
 Each test file constructs its own data in `BeforeDiscovery` and imports its
 fixtures in `BeforeAll`. No file depends on another file's discovery state.
@@ -1824,7 +1829,7 @@ Discovery and block failures produce a fixed infrastructure failure.
 Native and file cleanup failures retain their fixed infrastructure case names.
 No raw exception message enters the report.
 
-The current contracts selection reports 242 passed, 144 blocked live cases,
+The current contracts selection reports 246 passed, 144 blocked live cases,
 and four not-applicable native cases. It returns exit 0 and
 `full_coverage: false`. Full selection returns nonzero while any required
 prerequisite is blocked. The live request budget stays zero on all platforms.

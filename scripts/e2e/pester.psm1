@@ -22,6 +22,27 @@ function New-E2ePesterConfiguration {
     return $configuration
 }
 
+function Write-E2ePesterStart {
+    param([int]$FileCount)
+    [Console]::Error.WriteLine("`nRunning tests from $FileCount files.")
+}
+
+function Write-E2ePesterSummary {
+    param($Result, [array]$Failures = @())
+    foreach ($failure in $Failures) {
+        [Console]::Error.WriteLine("[-] $($failure.case): $($failure.reason)")
+    }
+    if (($Result.FailedCount -gt 0 -or $Result.FailedContainersCount -gt 0 -or
+            $Result.FailedBlocksCount -gt 0) -and ($null -eq $Failures -or $Failures.Count -eq 0)) {
+        [Console]::Error.WriteLine('[-] Test or setup failure. Raw details are suppressed.')
+    }
+    [Console]::Error.WriteLine(
+        "Tests Passed: $($Result.PassedCount), Failed: $($Result.FailedCount), " +
+        "Skipped: $($Result.SkippedCount), Inconclusive: $($Result.InconclusiveCount), " +
+        "NotRun: $($Result.NotRunCount)"
+    )
+}
+
 function ConvertTo-E2ePesterReport {
     param($Result, [string]$Selection, [bool]$ApproveNativeStorage)
     $cases = Get-E2eCases (Get-E2eInventory)
@@ -76,4 +97,5 @@ function ConvertTo-E2ePesterReport {
     return Get-E2eReport $cases $Selection
 }
 
-Export-ModuleMember -Function New-E2ePesterConfiguration, ConvertTo-E2ePesterReport
+Export-ModuleMember -Function New-E2ePesterConfiguration, Write-E2ePesterStart,
+    Write-E2ePesterSummary, ConvertTo-E2ePesterReport
