@@ -12,6 +12,153 @@ fn resolve_detail(raw: &Value, configuration: &Value) -> Result<Value, MonsterEr
     resolve::detail(raw, configuration, MAX_RESULT_BYTES)
 }
 
+/// Sends each official-client homebrew encoding and preserves source-side pages.
+#[tokio::test]
+async fn homebrew_modes_preserve_filters_and_explicit_pagination() {
+    for (mode, parameter, ids) in [
+        ("exclude", "&showHomebrew=f", vec!["17", "18", "19"]),
+        ("include", "", vec!["17", "18", "19", "117", "118"]),
+        ("only", "&showHomebrew=t", vec!["117", "118"]),
+    ] {
+        let session = fixture::session(Scenario::Normal).expect("fixture");
+        let value = list(
+            &session,
+            &query(json!({
+                "homebrew":mode, "name":"beast & take=100", "source_ids":[7,8],
+                "cr_min":"1/8", "legendary":false
+            })),
+        )
+        .await
+        .expect("selected scope");
+        let entries = value["entries"].as_array().expect("entries");
+        assert_eq!(
+            entries
+                .iter()
+                .map(|row| row["id"].as_str().expect("ID"))
+                .collect::<Vec<_>>(),
+            ids
+        );
+        assert!(entries.iter().all(|row| row.get("raw").is_none()));
+        assert_eq!(value["pagination"]["total"], ids.len());
+        assert!(value["pagination"]["next_skip"].is_null());
+        assert_eq!(
+            fixture::routes(&session),
+            [format!(
+                "/v1/Monster?skip=0&take=10{parameter}&search=beast+%26+take%3D100&challengeRatingMin=2&sources=7&sources=8&isLegendary=f"
+            )]
+        );
+        let page = list(&session, &query(json!({"homebrew":mode,"skip":1,"take":1})))
+            .await
+            .expect("explicit page");
+        assert_eq!(page["entries"][0]["id"], ids[1]);
+        assert_eq!(page["pagination"]["total"], ids.len());
+        assert_eq!(
+            page["pagination"]["next_skip"],
+            if ids.len() > 2 { json!(2) } else { Value::Null }
+        );
+        for filters in [
+            json!({"homebrew":mode,"name":"missing"}),
+            json!({"homebrew":mode,"skip":99}),
+        ] {
+            let empty = list(&session, &query(filters.clone()))
+                .await
+                .expect("empty");
+            assert_eq!(empty["entries"], json!([]));
+            assert_eq!(
+                empty["pagination"]["total"],
+                if filters.get("skip").is_some() {
+                    ids.len()
+                } else {
+                    0
+                }
+            );
+            assert!(empty["pagination"]["next_skip"].is_null());
+        }
+        assert_eq!(fixture::routes(&session).len(), 4);
+    }
+}
+
+/// Keeps homebrew raw fields and lookup behavior without needing a show selector.
+#[tokio::test]
+async fn homebrew_selected_detail_preserves_raw_and_mapping() {
+    for raw in [false, true] {
+        let session = fixture::session(Scenario::Normal).expect("fixture");
+        let detail = show(&session, "117", raw).await.expect("homebrew detail");
+        assert_eq!(detail["id"], "117");
+        assert_eq!(detail["access_code"], 1);
+        assert_eq!(detail["raw"], fixture::record(117));
+        assert_eq!(detail["raw"]["isHomebrew"], true);
+        assert_eq!(detail.get("resolved").is_none(), raw);
+        let expected = if raw {
+            vec!["/v1/Monster/117"]
+        } else {
+            vec!["/v1/Monster/117", "/api/config/json"]
+        };
+        assert_eq!(fixture::routes(&session), expected);
+    }
+}
+
+/// Never promotes homebrew or earlier list access into a selected-detail grant.
+#[tokio::test]
+async fn homebrew_detail_retains_denial_and_identity_checks() {
+    let session = fixture::session(Scenario::MixedAccess).expect("fixture");
+    let metadata = list(&session, &query(json!({"homebrew":"only"})))
+        .await
+        .expect("metadata includes locked homebrew");
+    assert_eq!(metadata["entries"][1]["id"], "118");
+    assert_eq!(metadata["entries"][1]["access_code"], 4);
+    assert_eq!(metadata["entries"][1]["access"], "stat_block_locked");
+    assert!(metadata["entries"][1].get("raw").is_none());
+    assert!(matches!(
+        show(&session, "118", false).await,
+        Err(MonsterError::AccessDenied)
+    ));
+    for (scenario, expected) in [
+        (
+            Scenario::Denied,
+            "monster session read failed: access_denied",
+        ),
+        (Scenario::DeniedCode, "monster access denied"),
+        (
+            Scenario::UnsupportedCode,
+            "monster access code is not supported",
+        ),
+        (Scenario::SharedCode, "monster access code is not supported"),
+        (Scenario::MissingAccess, "invalid monster response"),
+        (Scenario::ChangedIdentity, "invalid monster response"),
+    ] {
+        for raw in [false, true] {
+            let session = fixture::session(scenario).expect("fixture");
+            let error = show(&session, "117", raw)
+                .await
+                .expect_err("protected detail");
+            assert!(error.to_string().starts_with(expected), "{error}");
+            assert_eq!(fixture::routes(&session), ["/v1/Monster/117"]);
+        }
+    }
+    let session = fixture::session(Scenario::AccessLost).expect("fixture");
+    list(&session, &query(json!({"homebrew":"only"})))
+        .await
+        .expect("metadata");
+    assert!(matches!(
+        show(&session, "117", false).await,
+        Err(MonsterError::AccessDenied)
+    ));
+    assert_eq!(
+        fixture::routes(&session),
+        [
+            "/v1/Monster?skip=0&take=10&showHomebrew=t",
+            "/v1/Monster/117"
+        ]
+    );
+    let mut raw = fixture::record(117);
+    raw["url"] = json!("https://www.dndbeyond.com/monsters/118-invented");
+    assert!(matches!(
+        parse_detail(json!({"data":raw,"accessType":1}), "117"),
+        Err(MonsterError::InvalidResponse)
+    ));
+}
+
 /// Preserves API order and follows offsets only when the caller explicitly requests them.
 #[tokio::test]
 async fn batches_and_detail_preserve_shared_contracts() {
@@ -243,6 +390,11 @@ async fn invalid_input_never_touches_the_session() {
         json!({"legendary":"false"}),
         json!({"armor_class_min":null}),
         json!({"cr_min":null}),
+        json!({"homebrew":null}),
+        json!({"homebrew":true}),
+        json!({"homebrew":1}),
+        json!({"homebrew":"invalid"}),
+        json!({"homebrew":"Include"}),
     ] {
         assert!(serde_json::from_value::<MonsterQuery>(value).is_err());
     }

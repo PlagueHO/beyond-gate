@@ -18,6 +18,7 @@ Import-Module (Join-Path $PSScriptRoot 'e2e\pester.psm1') -DisableNameChecking
 $configuration = New-E2ePesterConfiguration (Join-Path $PSScriptRoot 'e2e\LiveApi.Tests.ps1') @{
     ApproveLive = $true; UseEnvironment = [bool]$UseEnvironment
 }
+Write-E2ePesterStart 1
 $result = Invoke-Pester -Configuration $configuration
 $passed = $result.Result -eq 'Passed' -and $result.PassedCount -eq 1 -and $result.TotalCount -eq 1
 $reason = if ($passed) { 'verified' } else { 'harness_error' }
@@ -37,6 +38,8 @@ $report = @{
     status = $(if ($passed) { 'passed' } else { 'failed' }); reason = $reason
     scope = @('public-configuration', 'session-exchange', 'web-library', 'library-ownership')
 }
+$failures = if ($passed) { @() } else { @(@{ case = 'live-api'; reason = $reason }) }
+Write-E2ePesterSummary $result $failures
 if ($ReportPath) {
     $json = ConvertTo-Json $report -Depth 4
     [IO.File]::WriteAllText($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReportPath),

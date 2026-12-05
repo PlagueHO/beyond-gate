@@ -95,7 +95,8 @@ pub(crate) fn page(scenario: Scenario, route: &str) -> String {
         return "<form id='challenge-form'></form>".to_owned();
     }
     let url = reqwest::Url::parse(&format!("{WEBSITE}{route}")).expect("synthetic fixed URL");
-    let magic = url.path() == "/magic-items";
+    let homebrew = url.path() == "/homebrew/magic-items";
+    let magic = homebrew || url.path() == "/magic-items";
     let page = url
         .query_pairs()
         .find(|(k, _)| k == "page")
@@ -117,6 +118,9 @@ pub(crate) fn page(scenario: Scenario, route: &str) -> String {
     ));
     let mappings: &[(&str, &str, &str)] = if magic { &MAGIC_IDS } else { &EQUIPMENT_IDS };
     for (_, _, key) in mappings {
+        if homebrew && matches!(*key, "filter-source" | "filter-source-category") {
+            continue;
+        }
         if *key == "filter-type" || *key == "filter-magic-bonus" {
             let options: &[u32] = if *key == "filter-type" {
                 &[0, 1, 3, 4, 5, 6, 7, 8, 9, 10]
@@ -175,6 +179,9 @@ pub(crate) fn page(scenario: Scenario, route: &str) -> String {
             html.push_str("</select></div>");
         }
         for (_, _, key) in CHOICES {
+            if homebrew && key == "filter-partnered-content" {
+                continue;
+            }
             let requested = values(key).first().cloned().unwrap_or_else(|| {
                 if key == "filter-partnered-content" {
                     "f".to_owned()
@@ -199,6 +206,9 @@ pub(crate) fn page(scenario: Scenario, route: &str) -> String {
             ));
         }
     }
+    if homebrew {
+        html.push_str("<input type='text' name='filter-author' value=''><input type='hidden' name='filter-author-previous' value=''><input type='hidden' name='filter-author-symbol' value=''><input type='text' name='filter-rating' value=''>");
+    }
     html.push_str("</form>");
     if magic {
         html.push_str(
@@ -218,7 +228,7 @@ pub(crate) fn page(scenario: Scenario, route: &str) -> String {
     if empty {
         html.push_str("<li class='alert no-results'>Invented empty state</li>");
     } else {
-        let id = 900000 + page;
+        let id = if homebrew { 900100 } else { 900000 } + page;
         let row = if magic {
             let name =
                 if values("filter-search").first().map(String::as_str) == Some("Invented dagger") {
@@ -231,9 +241,15 @@ pub(crate) fn page(scenario: Scenario, route: &str) -> String {
             } else {
                 "Weapon"
             };
-            format!(
-                "<div class='info' data-slug='{id}-invented-dagger'><div class='item-name'><span class='name'><a class='link' href='/magic-items/{id}-invented-dagger'>{name}</a></span><span class='rarity'>Rare</span></div><div class='item-type'><span class='type'>{item_type}</span></div><span class='requires-attunement'>Required</span><div class='notes'><span>Invented bonus &amp; versatile</span></div></div>"
-            )
+            if homebrew {
+                format!(
+                    "<li><div class='list-row list-row-magic-item list-row-magic-item-homebrew' data-type='magic-items' data-slug='{id}-invented-dagger'><div class='list-row-name-primary-text'><a class='link' href='/magic-items/{id}-invented-dagger'>{name}</a></div><div class='list-row-name-secondary-text'>Rare &#8226; {item_type} &#8226; Dagger</div><div class='list-row-attunement-primary-text'>Required</div><div class='list-row-col-author'>Excluded author</div></div></li>"
+                )
+            } else {
+                format!(
+                    "<div class='info' data-slug='{id}-invented-dagger'><div class='item-name'><span class='name'><a class='link' href='/magic-items/{id}-invented-dagger'>{name}</a></span><span class='rarity'>Rare</span></div><div class='item-type'><span class='type'>{item_type}</span></div><span class='requires-attunement'>Required</span><div class='notes'><span>Invented bonus &amp; versatile</span></div></div>"
+                )
+            }
         } else {
             let name =
                 if values("filter-search").first().map(String::as_str) == Some("Invented dagger") {

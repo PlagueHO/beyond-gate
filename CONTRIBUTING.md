@@ -200,7 +200,18 @@ Use the wrapper to build API documentation with warnings as errors:
 pwsh -NoProfile -File ./scripts/cargo.ps1 doc --workspace --no-deps --document-private-items --locked
 ```
 
-For a focused change, use the crate and test selectors in [AGENTS.md](AGENTS.md).
+For a focused adapter change, run the matching process tests:
+
+```powershell
+pwsh -NoProfile -File .\scripts\cargo.ps1 test -p beyond-gate-cli --test cli --locked
+pwsh -NoProfile -File .\scripts\cargo.ps1 test -p beyond-gate-cli --test adapter_process --locked
+pwsh -NoProfile -File .\scripts\cargo.ps1 test -p beyond-gate-mcp --test cli --locked
+```
+
+CLI `tests/cli.rs` checks exit codes and output streams.
+CLI `tests/adapter_process.rs` checks synthetic successful output and continuation.
+MCP `tests/cli.rs` checks the protocol. Parser-only tests do not replace these checks.
+
 After an intentional dependency update, regenerate `Cargo.lock` with Cargo and
 review it. Do not change package registries to work around a local setup problem.
 

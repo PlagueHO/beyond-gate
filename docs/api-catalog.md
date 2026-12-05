@@ -85,6 +85,13 @@ reads or credential access require separate approval.
 
 The separate [item website search contract](cli.md#item-website-searches) uses
 cookie-only GET `/equipment` or `/magic-items`, not `RULE-09`.
+Magic-item `homebrew: only` uses `/homebrew/magic-items`; `exclude` remains
+the default. Mixed `include` is unsupported. The homebrew form lacks Source,
+Source Category, and Partnered Content; explicit selectors for these fail
+before session access. Other existing supported filters stay server-selected.
+Homebrew rows use checked canonical `/magic-items/<SLUG>` detail links and
+displayed rarity/type/attunement metadata; notes are empty.
+See the [source evidence](api-survey.md#homebrew-magic-item-catalog).
 Equipment and magic-item list commands and MCP tools use their website operations.
 Equipment list exposes all seven filters; magic list includes Advanced Filters.
 The core equipment and magic API readers remain unchanged.
@@ -98,14 +105,21 @@ No content, credentials, account IDs, filters, or access status are stored.
 See the [equipment contract](cli.md#equipment-source-pages-and-raw-detail).
 CLI/MCP magic-item show reads one canonical `/magic-items/<SLUG>` cookie page.
 It checks canonical identity and complete passive description markup, with
-optional raw HTML. Numeric IDs first read checked tooltip name metadata and one
-name-filtered website page. Only an exact numeric-ID match selects its checked
+optional raw HTML. Homebrew list/search atomically replaces a separate public
+last-result ID-to-slug index, at most 100 entries and 64 KiB. It stores only
+checked IDs/slugs, never names, content, credentials, account IDs, filters,
+or access. Write failures fail the list/search; malformed or unreadable hints
+fail numeric show. A matching numeric hint selects one fresh checked detail GET.
+Full slugs need no hints. Without an exact hint, numeric IDs read checked
+tooltip name metadata and one name-filtered website page.
+Only an exact numeric-ID match selects its checked
 canonical detail link. One identity and deadline cover the three cookie GETs;
 missing lookup-page IDs fail explicitly. Full slugs keep one detail GET.
 API keys and page selectors are rejected. Tooltip descriptions are not returned.
 One exact same-item Cobalt registration is excluded without execution.
 Original item markup remains strict; unrelated outer HTML errors are excluded.
-No API lookup, configuration request, generated slug, cache, or linked book is fetched.
+No API lookup, configuration request, generated slug, content cache, or linked book is fetched.
+Native homebrew account acceptance remains unverified.
 Native Windows CLI acceptance passed for selected full-slug and numeric-ID reads.
 Tooltip JSONP permits the observed `application/x-javascript` media type without execution.
 Wider page coverage,
@@ -528,7 +542,7 @@ CLI/MCP successful account acceptance remains unverified. A separately approved 
 
 | ID | Service | Method and path | Candidate inputs and result | Remaining contract |
 |----|---------|-----------------|-----------------------------|--------------------|
-| MON-01 | MONSTER | GET `/v1/Monster` | Implemented `search`, `skip`, `take`, fixed `showHomebrew=f`, and client-derived filter keys; metadata only, reported numeric `accessType`, numeric pagination | Selected type/CR queries checked manually; full live filter enforcement, successful native acceptance, and large batches unverified; metadata is not a detail grant |
+| MON-01 | MONSTER | GET `/v1/Monster` | Implemented `search`, `skip`, `take`, three-state `showHomebrew`, and client-derived filter keys; metadata only, reported numeric `accessType`, numeric pagination | Selected type/CR queries checked manually; full live filter enforcement, homebrew availability, successful native acceptance, and large batches unverified; metadata is not a detail grant |
 | MON-02 | MONSTER | GET `/v1/Monster/{id}` | Implemented selected object `data`, scalar `accessType`; preserves raw detail and adds `resolved` through a subsequent CFG-01 read | Browser checked one code-1 detail; code 4 denied, codes 2/3 unsupported; native detail/lookup acceptance unverified |
 | CFG-01 | WEB | GET `/api/config/json` | Credential-free JSON accepted within 1 MiB; 268 sources and 50 categories; all 177 `LIB-01` IDs matched; named `Hidden Sources` category selects eight library records for exclusion; also supplies monster lookup labels | Library source/category identity only; configured ownership-only IDs are valid outside Web results, not replacement books or grants; native library parity passed; monster lookup parity is synthetic |
 
@@ -548,6 +562,12 @@ List metadata never grants detail access.
 Production list makes one bearer JSON MON-01 request with `skip` default 0
 and `take` default 10, locally bounded to 1-100. No HTML retrieval, form parsing,
 selected-ID discovery, fallback, or local filtering occurs.
+The shared `homebrew` selector defaults to `exclude` (`showHomebrew=f`).
+`include` omits `showHomebrew`; `only` sends `showHomebrew=t`.
+The [official client source](api-survey.md#homebrew-monster-query-contract)
+establishes all three modes and keeps source filters independent.
+Selected homebrew detail uses the same MON-02 route and fresh code-1 check.
+No live public, private, collected, or shared homebrew coverage is claimed.
 Even empty results require valid JSON pagination and an empty access map.
 One session scope pins the protected identity. Detail makes one direct selected GET,
 then one credential-free CFG-01 GET only after valid detail access and identity,

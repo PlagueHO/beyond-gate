@@ -31,11 +31,20 @@ function New-E2eCase {
 function Get-E2eCases {
     param([hashtable]$Inventory)
     $cases = [Collections.Generic.List[hashtable]]::new()
+    $localNameLists = @('character list', 'campaign list', 'species list', 'book list')
     foreach ($command in $Inventory.cli) {
         $name = if ($command.path) { $command.path.Replace(' ', '.') } else { 'root' }
         $arguments = if ($command.path) { @($command.path.Split(' ')) } else { @() }
+        if ($command.path -in $localNameLists) { $arguments += @('--name', 'Invented') }
         $cases.Add((New-E2eCase "cli.help.$name" 'cli' @{
             arguments = @($arguments) + '--help'; code = 0; contains = 'Usage:'
+        }))
+    }
+    foreach ($path in $localNameLists) {
+        $name = $path.Replace(' ', '.')
+        $cases.Add((New-E2eCase "cli.$name.name-filter" 'cli' @{
+            arguments = @('--auth-prompt') + $path.Split(' ') + @('--name', ' padded')
+            code = 2; error = 'nonempty unpadded text without controls, at most 256 UTF-8 bytes'
         }))
     }
     foreach ($binary in @('cli', 'server')) {

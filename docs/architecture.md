@@ -38,7 +38,14 @@ validation, raw preservation, and repeatable parents. Native CLI/MCP acceptance
 remains unverified.
 Equipment show uses the core mixed API item page and explicit boolean classification.
 Magic-item show uses the shared item website cookie reader with a numeric ID or complete slug.
-Numeric IDs use tooltip name metadata as a hint for one website lookup page.
+Homebrew list/search uses a separate catalog for `--homebrew only`; `exclude`
+keeps the official default. Mixed results are unsupported. Unsupported
+homebrew source/category and partnered-content filters fail before reads.
+A separate bounded last-result ID-to-slug index selects numeric homebrew detail.
+It stores only checked public identities and never grants access.
+Missing hints or an unconfigured cache directory keep the official lookup.
+Invalid configured paths and malformed or unreadable hints fail.
+Numeric IDs without homebrew hints use tooltip name metadata for one website lookup page.
 Only the exact ID's checked link selects canonical detail. The three GETs share
 one identity and deadline. Missing lookup-page IDs fail without continuation.
 It checks canonical identity and passive description HTML, not raw API JSON.
@@ -331,8 +338,11 @@ a product URL override.
 List uses a shared strict query model and JSON Schema for both adapters.
 It maps literal CR bounds, repeated service selector IDs, size and AC/HP bounds,
 and optional legendary/lair booleans to the official client's query keys.
-It makes one bearer JSON collection GET with explicit `skip`/`take` and fixed
-`showHomebrew=f`. There is no monster HTML reader, form validation, fallback,
+It makes one bearer JSON collection GET with explicit `skip`/`take`.
+Homebrew scope defaults to `exclude` (`showHomebrew=f`); `include` omits that
+key, and `only` sends `showHomebrew=t`. Source filters remain unchanged.
+Homebrew IDs use the same detail reader and fresh access check as official IDs.
+There is no monster HTML reader, form validation, fallback,
 selected-ID discovery, or local filtering. The source-book cookie guard is
 unchanged. Mythic and Partnered Content inputs are rejected; the old partnered
 exclusion is not preserved. Tags and Source Category remain supported.
