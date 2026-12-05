@@ -90,7 +90,8 @@ pub(super) fn record(id: u64) -> Value {
     json!({
         "id": id, "name": "Invented Beast",
         "url": format!("https://www.dndbeyond.com/monsters/{id}-invented"),
-        "isHomebrew": false, "sources": [{"sourceId":7,"future_reference":true}],
+        "isHomebrew": matches!(id, 117 | 118),
+        "sources": [{"sourceId":7,"future_reference":true}],
         "alignmentId":8, "sizeId":4, "typeId":16, "challengeRatingId":3,
         "conditionImmunities":[4], "damageAdjustments":[22], "environments":[9,999],
         "languages":[{"languageId":17,"notes":"Invented language note"}],
@@ -168,21 +169,35 @@ fn reply(scenario: Scenario, route: &str) -> (u16, String) {
                 .parse::<u32>()
                 .expect("numeric pagination")
         };
-        assert!(pairs.iter().any(|(k, v)| k == "showHomebrew" && v == "f"));
+        let homebrew: Vec<_> = pairs
+            .iter()
+            .filter(|(k, _)| k == "showHomebrew")
+            .map(|(_, v)| v.as_ref())
+            .collect();
+        assert!(matches!(homebrew.as_slice(), [] | ["f"] | ["t"]));
         assert!(!pairs.iter().any(|(k, _)| k == "ids" || k == "page"));
         let (skip, take) = (number("skip"), number("take"));
-        let total: u32 = if matches!(scenario, Scenario::Empty)
+        let mut ids: Vec<u64> = if homebrew == ["t"] {
+            Vec::new()
+        } else if matches!(scenario, Scenario::WideTable) {
+            (17..117).collect()
+        } else {
+            (17..20).collect()
+        };
+        if homebrew != ["f"] {
+            ids.extend([117, 118]);
+        }
+        if matches!(scenario, Scenario::Empty)
             || pairs.iter().any(|(k, v)| k == "search" && v == "missing")
         {
-            0
-        } else if matches!(scenario, Scenario::WideTable) {
-            100
-        } else {
-            3
-        };
-        let entries = (0..take.min(total.saturating_sub(skip)))
-            .map(|offset| {
-                let id = 17 + u64::from(skip) + u64::from(offset);
+            ids.clear();
+        }
+        let total = ids.len();
+        let entries = ids
+            .into_iter()
+            .skip(skip as usize)
+            .take(take as usize)
+            .map(|id| {
                 let mut value = record(id);
                 if id == 17 && matches!(scenario, Scenario::WideTable) {
                     value["name"] = json!("x".repeat(900_000));
@@ -201,7 +216,7 @@ fn reply(scenario: Scenario, route: &str) -> (u16, String) {
         .strip_prefix("/v1/Monster/")
         .and_then(|id| id.parse::<u64>().ok())
     {
-        if !(17..=19).contains(&id) {
+        if !(17..=19).contains(&id) && !matches!(id, 117 | 118) {
             return (404, "{}".to_owned());
         }
         let returned_id = if matches!(scenario, Scenario::ChangedIdentity) {
@@ -239,8 +254,12 @@ fn reply(scenario: Scenario, route: &str) -> (u16, String) {
                 .remove("accessType");
         }
         Scenario::MixedAccess => {
-            if value["accessType"].is_object() {
-                value["accessType"]["18"] = json!(4);
+            if let Some(grants) = value["accessType"].as_object_mut() {
+                for id in ["18", "118"] {
+                    if let Some(code) = grants.get_mut(id) {
+                        *code = json!(4);
+                    }
+                }
             } else {
                 value["accessType"] = json!(4);
             }

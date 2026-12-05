@@ -220,7 +220,8 @@ fn shared_query_mapping_preserves_typed_filters() {
         .try_get_matches_from(
             concat!(
                 "beyond-gate monster list --name Invented --type-id 2 --type-id 1 ",
-                "--armor-class-min 0 --legendary false --cr-min 1/8 --skip 3 --take 2 --size-min-id 4"
+                "--armor-class-min 0 --legendary false --cr-min 1/8 --skip 3 --take 2 --size-min-id 4 ",
+                "--homebrew only"
             )
             .split_whitespace(),
         )
@@ -240,4 +241,8 @@ fn shared_query_mapping_preserves_typed_filters() {
     assert_eq!(query.legendary, Some(false));
     assert!(query.has_lair.is_none());
     assert_eq!(query.cr_min.as_deref(), Some("1/8"));
+    assert!(matches!(
+        query.homebrew,
+        monster::query::HomebrewFilter::Only
+    ));
 }

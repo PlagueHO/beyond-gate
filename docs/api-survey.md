@@ -53,6 +53,44 @@ Offline fixtures test selected boundaries and request counts. This evidence does
 not establish general native CLI/MCP account acceptance, sharing, or global
 resource coverage. See the [HTML source matrix](cli.md#output-formats).
 
+## Homebrew magic-item catalog
+
+Issue [#130](https://github.com/PlagueHO/beyond-gate/issues/130) adds a separate
+homebrew-only mode. Credential-free first-party form inspection returned HTTP 200
+for [official magic items](https://www.dndbeyond.com/magic-items) and
+[homebrew magic items](https://www.dndbeyond.com/homebrew/magic-items).
+Their GET forms use their own listing paths and separate page links.
+Neither form declares a homebrew toggle or mixed-result mode.
+The linked first-party `waterdeep` client and inline initialization did not
+establish a mixed request. This does not prove that no such source exists.
+The user selected `exclude|only`, with official-only as the default.
+
+The homebrew form includes the existing name, type, rarity, tags, magic bonus,
+effects, weapon/armor subtypes, conditions, attached spells, attunement, and
+charges controls. It has Author and Rating Threshold instead of Source,
+Source Category, and Partnered Content. The latter three inputs fail explicitly
+in homebrew-only mode; no new author/rating inputs are added.
+
+Homebrew listing rows are `li` children of the existing magic-item listing.
+Each has one `.list-row-magic-item-homebrew` with `data-type="magic-items"`
+and a checked `data-slug`. The `.list-row-name-primary-text a.link` points to
+canonical `/magic-items/<SLUG>`, not a homebrew detail path.
+`.list-row-name-secondary-text` displays rarity, type, and optional subtype,
+separated by bullet characters. `.list-row-attunement-primary-text` supplies
+attunement. Author and collection statistics are not output.
+This listing has no notes field, so notes are empty.
+A public synthetic-name no-match query returned `li.alert.no-results`.
+Only contract facts were retained, not real result rows or descriptions.
+
+The user approved reuse of the bounded public ID-to-slug index mechanism for
+homebrew numeric show. A separate last-result index stores only checked IDs/slugs.
+It is not a content cache or an access grant. The existing official numeric
+pipeline remains for IDs without hints; full slugs remain stateless.
+Malformed indexes fail rather than selecting another source.
+Synthetic tests cover list/search, no matches, explicit pages, identity checks,
+index replacement, numeric/full-slug show, and denial. No live account,
+protected detail, private/collected/shared acceptance, or credential read was used.
+
 ## Equipment and magic-item research
 
 Issue [#70](https://github.com/PlagueHO/beyond-gate/issues/70) requires raw JSON
@@ -1536,6 +1574,52 @@ or bypassed. All manual probe scopes are closed.
 Synthetic checks establish local JSON-only behavior and CLI/MCP parity, not
 native account acceptance, all live filters, large batches, owned/shared access,
 or complete content coverage. Further account tests require separate approval.
+
+### Homebrew monster query contract
+
+For [#129](https://github.com/PlagueHO/beyond-gate/issues/129), a credential-free
+GET retrieved the public official Encounter Builder
+[`main.f6b529e4.js`](https://media.dndbeyond.com/encounter-builder/static/js/main.f6b529e4.js).
+It was inspected as text, never executed. Its 7,508,897 bytes and SHA-256
+`202a38e46318486d36dc161f7bb6fb1870e311f20b168c5bec83539d20a9b55c`
+match the earlier user-supplied bundle. This is official source evidence, not
+proof that the current website deploys this version or that live filters work.
+The old public encounter-builder page redirected to the campaign marketing page.
+No authenticated page, account data, or session input was used.
+
+Module 24419 labels `None` as `Show Both`, `Yes` as `Show Homebrew Only`, and
+`No` as `Show Official Only`. Module 92451 maps those values to empty string,
+`t`, and `f`. Module 25037 defaults `showHomebrew` to `None`.
+Module 84230 emits changed filter fields only. Module 96332 combines those
+fields with explicit paging, and module 37358 serializes them into the query.
+Thus the default `Show Both` value is omitted, not encoded as `t`.
+
+| CLI/MCP homebrew scope | Service request |
+|-----------------------|-----------------|
+| `exclude` (Beyond Gate default) | `showHomebrew=f` |
+| `include` | Omit `showHomebrew` |
+| `only` | `showHomebrew=t` |
+
+The filter reducer changes only `showHomebrew` for its corresponding action.
+Source filters remain separate changed fields; they are not removed when the
+homebrew selector changes. Beyond Gate preserves those filters.
+Module 92490 uses the same configured monster service for filtered collection
+requests and selected `/{id}` reads. It has no separate homebrew detail route.
+Beyond Gate keeps its existing selected-ID reader, canonical-link validation,
+and stricter fresh code-1 detail requirement.
+
+The pinned [proxy query builder][mrprimate-proxy-config] corroborates the three
+encodings, but removes source filters in its homebrew-only mode. That proxy
+choice is not copied. Its release/homebrew filter is not authorization evidence.
+No local filtering, automatic continuation, HTML fallback, access-code change,
+or new output field is added.
+
+Synthetic tests cover official-only defaults, mixed and homebrew-only pages,
+explicit offsets, unchanged filters, no matches, selected homebrew detail,
+raw/mapped output, denied or unsupported access, and CLI/MCP parity.
+These tests do not establish which public, private, collected, or shared homebrew
+records a real account can retrieve. No live homebrew acceptance is claimed.
+Further account tests require separate approval.
 
 ## Books, sources, and access checks
 

@@ -8,11 +8,9 @@ Import-Module (Join-Path $PSScriptRoot 'e2e\pester.psm1') -DisableNameChecking
 $files = @('Harness.Tests.ps1', 'Dispatch.Tests.ps1', 'Reporting.Tests.ps1',
     'LiveApi.Harness.Tests.ps1', 'LiveEntities.Harness.Tests.ps1') |
     ForEach-Object { Join-Path $PSScriptRoot "e2e\$_" }
+Write-E2ePesterStart $files.Count
 $result = Invoke-Pester -Configuration (New-E2ePesterConfiguration $files)
-foreach ($test in $result.Tests) {
-    # Names come only from these fixed synthetic tests; never print ErrorRecord.
-    "$($test.ExpandedName): $($test.Result)"
-}
+Write-E2ePesterSummary $result
 if ($result.Result -ne 'Passed') {
     [Console]::Error.WriteLine('Offline Pester harness failed. Raw diagnostics are suppressed.')
     exit 1

@@ -37,6 +37,91 @@ fn run_with_environment(arguments: &[&str], environment: &[(&str, &str)]) -> Out
         .expect("the CLI test binary must run")
 }
 
+/// Keeps every list's name option parseable without accessing a session.
+#[test]
+fn every_list_accepts_name_filters() {
+    let completion_output = run(&["completions", "powershell"]);
+    assert!(completion_output.status.success());
+    assert!(completion_output.stderr.is_empty());
+    let completions = String::from_utf8_lossy(&completion_output.stdout);
+    for resource in [
+        "character",
+        "campaign",
+        "class",
+        "subclass",
+        "species",
+        "monster",
+        "background",
+        "feat",
+        "equipment",
+        "magic-item",
+        "spell",
+        "book",
+    ] {
+        for flag in ["--name", "-n"] {
+            beyond_gate_cli::command()
+                .try_get_matches_from(["beyond-gate", resource, "list", flag, "Invented"])
+                .expect("every list accepts a name");
+        }
+        let block = completions
+            .split_once(&format!("'beyond-gate;{resource};list' {{"))
+            .expect("list completion block")
+            .1
+            .split_once("            break")
+            .expect("completion block end")
+            .0;
+        assert!(block.contains("'--name'"), "{resource}");
+        assert!(block.contains("'-n'"), "{resource}");
+    }
+    for resource in ["character", "campaign", "species", "book"] {
+        let help = run(&[resource, "list", "--help"]);
+        assert!(help.status.success());
+        let help = String::from_utf8_lossy(&help.stdout);
+        assert!(help.contains("--name"));
+        assert!(help.contains("locally"));
+        assert!(help.contains("256 UTF-8 bytes"));
+        assert!(help.contains("validated") || help.contains("validation"));
+    }
+    for resource in ["character", "campaign", "species"] {
+        let output = run(&[resource, "show", "17", "--name", "Invented"]);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+    }
+    let output = run(&["book", "outline", "1", "--name", "Invented"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+}
+
+/// Rejects invalid local name text before hidden input and checks UTF-8 byte bounds.
+#[test]
+fn local_name_filters_validate_before_session_access() {
+    let too_long = "x".repeat(257);
+    let unicode_too_long = format!("{}x", "\u{e9}".repeat(128));
+    for resource in ["character", "campaign", "species", "book"] {
+        for name in [
+            "",
+            " padded",
+            "padded ",
+            "bad\nname",
+            "bad\u{1b}",
+            &too_long,
+            &unicode_too_long,
+        ] {
+            let output = run(&["--auth-prompt", resource, "list", "--name", name]);
+            assert_eq!(output.status.code(), Some(2));
+            assert!(output.stdout.is_empty());
+            let diagnostic = String::from_utf8_lossy(&output.stderr);
+            assert!(diagnostic.contains("256 UTF-8 bytes"));
+            assert!(!diagnostic.contains("terminal"));
+        }
+        for name in ["x".repeat(256), "\u{e9}".repeat(128)] {
+            beyond_gate_cli::command()
+                .try_get_matches_from(["beyond-gate", resource, "list", "-n", &name])
+                .expect("exact 256-byte name filter");
+        }
+    }
+}
+
 /// Environment presence and logout never require a native store or service.
 #[test]
 fn environment_status_and_logout_are_process_only_and_redacted() {
@@ -691,6 +776,7 @@ fn monster_help_and_invalid_usage() {
         let help = String::from_utf8_lossy(&output.stdout);
         assert!(help.contains("monster"));
         assert_eq!(help.contains("--raw"), action == "show");
+        assert_eq!(help.contains("--homebrew"), action == "list");
     }
     for arguments in [
         vec!["monster"],
@@ -746,6 +832,10 @@ fn monster_help_and_invalid_usage() {
         vec!["monster", "list", "--output", "json", "--no-headers"],
         vec!["monster", "list", "--output", "yaml"],
         vec!["monster", "list", "--homebrew"],
+        vec!["monster", "list", "--homebrew", "true"],
+        vec!["monster", "list", "--homebrew", "invalid"],
+        vec!["monster", "list", "--homebrew", "Include"],
+        vec!["monster", "show", "117", "--homebrew", "only"],
         vec!["monster", "list", "--raw"],
         vec!["monster", "show", "17", "--raw=false"],
     ] {
@@ -765,6 +855,10 @@ fn monster_help_and_invalid_usage() {
             "take",
             "size-min-id",
             "size-max-id",
+            "homebrew",
+            "exclude",
+            "include",
+            "only",
             "raw",
         ] {
             assert!(text.contains(expected), "{shell}: {expected}");
@@ -982,6 +1076,7 @@ fn magic_item_help_completions_and_invalid_usage() {
             assert!(help.contains("Page number"));
             assert!(help.contains("Advanced Filters"));
             assert!(help.contains("--attached-spell-id"));
+            assert!(help.contains("--homebrew"));
             assert!(help.contains("magic-item show"));
         } else {
             assert!(help.contains("<ID_OR_SLUG>"));
@@ -1008,6 +1103,8 @@ fn magic_item_help_completions_and_invalid_usage() {
         vec!["magic-item", "list", "--tag", " padded"],
         vec!["magic-item", "list", "--type", "Weapon", "--type", "weapon"],
         vec!["magic-item", "list", "--attunement", "true"],
+        vec!["magic-item", "list", "--homebrew", "include"],
+        vec!["magic-item", "list", "--homebrew", "ONLY"],
         vec!["magic-item", "list", "--source-id", "0"],
         vec!["magic-item", "list", "--type-id", "9", "--type-id", "9"],
         vec!["magic-item", "list", "--effect-subtype-id", "312"],
@@ -1026,6 +1123,19 @@ fn magic_item_help_completions_and_invalid_usage() {
         assert_eq!(output.status.code(), Some(2), "{args:?}");
         assert!(output.stdout.is_empty());
         assert!(!String::from_utf8_lossy(&output.stderr).contains("session_absent"));
+    }
+    for flag in ["--source-id", "--source-category-id", "--partnered-content"] {
+        let value = if flag == "--partnered-content" {
+            "no"
+        } else {
+            "1"
+        };
+        let output = run(&["magic-item", "list", "--homebrew", "only", flag, value]);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("filter confirmation is unsupported")
+        );
     }
     for shell in ["bash", "elvish", "fish", "powershell", "zsh"] {
         let output = run(&["completions", shell]);
