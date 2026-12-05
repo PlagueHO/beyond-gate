@@ -195,6 +195,15 @@ fn homebrew_page_contract() {
     ));
     let route = format!("{}?{}", url.path(), url.query().expect("query"));
     let body = super::fixture::page(Scenario::Normal, &route);
+    let no_subtype = body.replace("Rare &#8226; Weapon &#8226; Dagger", "Rare &#8226; Weapon");
+    let listed = website::list(
+        no_subtype.as_bytes(),
+        &url,
+        query.filters().expect("filters"),
+    )
+    .expect("homebrew row without subtype");
+    assert_eq!(listed["entries"][0]["rarity"], "Rare");
+    assert_eq!(listed["entries"][0]["type"], "Weapon");
     for changed in [
         body.replace("data-slug='900101-invented-dagger'", ""),
         body.replace("data-type='magic-items'", "data-type='equipment'"),
@@ -207,6 +216,12 @@ fn homebrew_page_contract() {
             "Rare &#8226; Armor &#8226; Dagger",
         ),
         body.replace("Rare &#8226; Weapon &#8226; Dagger", "Rare"),
+        body.replace("Rare &#8226; Weapon &#8226; Dagger", " &#8226; Weapon"),
+        body.replace("Rare &#8226; Weapon &#8226; Dagger", "Rare &#8226; "),
+        body.replace(
+            "Rare &#8226; Weapon &#8226; Dagger",
+            "Rare &#8226; Weapon &#8226; Dagger &#8226; extra",
+        ),
         body.replace(
             "name='filter-author' value=''",
             "name='filter-author' value='unexpected'",
