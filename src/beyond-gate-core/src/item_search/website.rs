@@ -758,8 +758,9 @@ pub(super) fn list(
             if homebrew {
                 let metadata = text(one(row.select(&selector(".list-row-name-secondary-text")?))?)?;
                 let parts: Vec<_> = metadata.split('\u{2022}').map(str::trim).collect();
-                let [rarity, item_type, _subtype] = parts.as_slice() else {
-                    return Err(Failure::InvalidResponse);
+                let (rarity, item_type) = match parts.as_slice() {
+                    [rarity, item_type] | [rarity, item_type, _] => (rarity, item_type),
+                    _ => return Err(Failure::InvalidResponse),
                 };
                 if rarity.is_empty() || item_type.is_empty() {
                     return Err(Failure::InvalidResponse);

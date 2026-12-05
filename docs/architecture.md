@@ -43,7 +43,8 @@ keeps the official default. Mixed results are unsupported. Unsupported
 homebrew source/category and partnered-content filters fail before reads.
 A separate bounded last-result ID-to-slug index selects numeric homebrew detail.
 It stores only checked public identities and never grants access.
-Missing hints keep the official lookup; malformed or unreadable hints fail.
+Missing hints or an unconfigured cache directory keep the official lookup.
+Invalid configured paths and malformed or unreadable hints fail.
 Numeric IDs without homebrew hints use tooltip name metadata for one website lookup page.
 Only the exact ID's checked link selects canonical detail. The three GETs share
 one identity and deadline. Missing lookup-page IDs fail without continuation.

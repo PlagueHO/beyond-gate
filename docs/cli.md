@@ -440,8 +440,9 @@ command. An empty result clears the index. Equipment uses its separate index.
 Numeric homebrew show needs its exact ID in this last result.
 A matching hint selects one canonical detail GET with fresh access and identity
 checks; it never grants access. Full slugs need no index or prior listing.
-An absent hint keeps the existing official numeric lookup described below.
-Malformed or unreadable indexes fail without fallback.
+An absent hint or unconfigured cache directory keeps the existing official
+numeric lookup described below. Invalid configured paths and malformed or
+unreadable indexes fail without fallback.
 The 60-second deadline includes hint IO. Blocking file workers can finish after
 cancellation. No homebrew selector is added to show.
 

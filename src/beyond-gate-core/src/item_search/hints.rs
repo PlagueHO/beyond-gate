@@ -34,9 +34,14 @@ struct Index {
 
 /// Uses an owned synthetic path or the platform's standard per-user cache location.
 pub(super) fn path(session: &Session) -> Result<PathBuf, SearchError> {
+    optional_path(session)?.ok_or(SearchError::UnsupportedHintStorage)
+}
+
+/// Distinguishes an unconfigured cache from an invalid configured location.
+fn optional_path(session: &Session) -> Result<Option<PathBuf>, SearchError> {
     #[cfg(any(test, feature = "session-fixture"))]
     if let Some(source) = &session.item_fixture {
-        return Ok(source.hint_path.clone());
+        return Ok(Some(source.hint_path.clone()));
     }
     let _ = session;
     #[cfg(target_os = "windows")]
@@ -45,9 +50,13 @@ pub(super) fn path(session: &Session) -> Result<PathBuf, SearchError> {
     let root = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")));
-    root.filter(|path| path.is_absolute())
-        .map(|path| path.join("beyond-gate").join("equipment-hints.json"))
-        .ok_or(SearchError::UnsupportedHintStorage)
+    match root {
+        None => Ok(None),
+        Some(path) if path.is_absolute() => {
+            Ok(Some(path.join("beyond-gate").join("equipment-hints.json")))
+        }
+        Some(_) => Err(SearchError::UnsupportedHintStorage),
+    }
 }
 
 impl Index {
@@ -96,7 +105,9 @@ pub(super) async fn resolve_magic(
     session: &Session,
     id: &str,
 ) -> Result<Option<String>, SearchError> {
-    let path = magic_path(session)?;
+    let Some(path) = optional_path(session)?.map(|path| path.with_extension("magic.json")) else {
+        return Ok(None);
+    };
     let id = id.to_owned();
     tokio::task::spawn_blocking(move || match load(&path, &id) {
         Ok(slug) => Ok(Some(slug)),
@@ -228,6 +239,53 @@ mod tests {
     use super::*;
     use crate::item_catalog::fixture::{self, Scenario};
     use serde_json::json;
+
+    /// Keeps optional magic reads independent of absent cache settings in isolated processes.
+    #[test]
+    fn magic_lookup_without_cache_configuration() {
+        const MARKER: &str = "BEYOND_GATE_TEST_MAGIC_HINT_CACHE";
+        if let Ok(case) = std::env::var(MARKER) {
+            let session = Session::default();
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .expect("runtime");
+            let result = runtime.block_on(resolve_magic(&session, "900001"));
+            if case == "absent" {
+                assert!(matches!(result, Ok(None)));
+            } else {
+                assert!(matches!(result, Err(SearchError::UnsupportedHintStorage)));
+            }
+            assert!(matches!(
+                path(&session),
+                Err(SearchError::UnsupportedHintStorage)
+            ));
+            return;
+        }
+
+        for case in ["absent", "relative"] {
+            let mut child = std::process::Command::new(std::env::current_exe().expect("test exe"));
+            child
+                .args([
+                    "--exact",
+                    "item_search::hints::tests::magic_lookup_without_cache_configuration",
+                ])
+                .env(MARKER, case)
+                .env_remove("LOCALAPPDATA")
+                .env_remove("XDG_CACHE_HOME")
+                .env_remove("HOME");
+            if case == "relative" {
+                child.env(
+                    if cfg!(windows) {
+                        "LOCALAPPDATA"
+                    } else {
+                        "XDG_CACHE_HOME"
+                    },
+                    "relative-cache",
+                );
+            }
+            assert!(child.status().expect("isolated test process").success());
+        }
+    }
 
     /// Persists only public identities, replaces the last result, and rejects poisoned indexes.
     #[test]

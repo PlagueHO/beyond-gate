@@ -281,8 +281,9 @@ credentials, account IDs, names, filters, or access status are retained.
 Write failures fail the operation; empty results clear this index.
 Numeric homebrew show uses an exact ID from the last successful homebrew
 list/search, then checks fresh access and canonical identity with one detail GET.
-Hints never grant access. Missing hints keep the official numeric lookup;
-malformed or unreadable indexes fail. Full slugs remain stateless.
+Hints never grant access. Missing hints or an unconfigured cache directory keep
+the official numeric lookup. Invalid configured paths and malformed or
+unreadable indexes fail. Full slugs remain stateless.
 No homebrew field is added to show. The 60-second deadline includes hint IO;
 blocking workers can finish after cancellation.
 
