@@ -104,7 +104,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Pinned cargo-deny local and CI checks cover all Rust targets and features,
   build/test dependencies, advisories, and reviewed licenses, including MPL-2.0.
   Controlled offline tests check rejection, freshness, and failure propagation.
-  Four named unmaintained-package advisories have approved temporary exceptions
+  Three named unmaintained-package advisories have approved temporary exceptions
   through 2026-12-20, with separate tracking issues. Vulnerability and license
   checks remain active.
 - A VitePress documentation site with the Gatehouse theme, existing Beyond Gate
@@ -760,6 +760,8 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Removed the unused chrono advisory exception after the dependency left the
+  lockfile, restoring the strict dependency policy check.
 - Package checks use a complete website slug for equipment show. The unknown
   argument check still requires exit code 2, empty stdout, and the exact diagnostic.
   MCP checks include both new item search tools in discovery and unknown-field rejection.

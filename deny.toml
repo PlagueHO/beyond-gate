@@ -16,7 +16,6 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant 5.15.1: Linux keyring dependencies still require zbus 5; track migration in https://github.com/PlagueHO/beyond-gate/issues/109", expiry = "2026-12-20" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names 4.3.5: Linux keyring dependencies still require zbus 5; track migration in https://github.com/PlagueHO/beyond-gate/issues/112", expiry = "2026-12-20" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5.15.1: Linux keyring dependencies still require zbus 5; track migration in https://github.com/PlagueHO/beyond-gate/issues/110", expiry = "2026-12-20" },
-    { id = "RUSTSEC-2026-0543", reason = "chrono 0.4.45: rmcp still requires chrono; track upstream replacement in https://github.com/PlagueHO/beyond-gate/issues/111", expiry = "2026-12-20" },
 ]
 
 [licenses]
