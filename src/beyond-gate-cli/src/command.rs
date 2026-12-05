@@ -161,8 +161,10 @@ Do not enter your password, cookies, or tokens in command arguments or chat."#,
         .subcommand(
             protected_resource("character", "List your characters or show one character's details")
                 .subcommand(protected_action_with_details(
-                    list_options(Command::new("list").about("List your character names and IDs")),
-                    "This is a short list, not complete character records. Copy an ID and use `character show` to see one full record.",
+                    list_options(Command::new("list").about("List your character names and IDs"))
+                        .arg(local_name_filter("Match part of a character name locally; ignores letter case")),
+                    "This is a short list, not complete character records. Copy an ID and use `character show` to see one full record.\n\
+                     --name filters only the validated account collection, at most 100 records. Missing names do not match. No extra pages are fetched.",
                 ))
                 .subcommand(protected_action_with_details(
                     show_options(
@@ -182,8 +184,10 @@ Do not enter your password, cookies, or tokens in command arguments or chat."#,
                             "table",
                         ),
                         "By default, this uses your standard campaign list. Add `--active-only` to use the active campaign list instead.\n\
-                         This command does not load campaign characters. Use `campaign show` to see the active character list for one campaign.",
+                         This command does not load campaign characters. Use `campaign show` to see the active character list for one campaign.\n\
+                         --name filters only the validated selected collection, at most 100 records. Missing names do not match. No extra pages are fetched.",
                     )
+                    .arg(local_name_filter("Match part of a campaign name locally; ignores letter case"))
                     .arg(
                         Arg::new("active-only")
                             .long("active-only")
@@ -335,8 +339,10 @@ Do not enter your password, cookies, or tokens in command arguments or chat."#,
         .subcommand(
             protected_resource("species", "List species or show one species' details")
                 .subcommand(protected_action_with_details(
-                    list_options(Command::new("list").about("List species from D&D Beyond")),
-                    "This shows the species returned by D&D Beyond. It does not search or load additional pages.",
+                    list_options(Command::new("list").about("List species from D&D Beyond"))
+                        .arg(local_name_filter("Match part of a species name locally; ignores letter case")),
+                    "This shows the species returned by D&D Beyond. --name filters only the validated cards on the fixed /species page.\n\
+                     Observed pagination is rejected. No additional pages are searched or loaded.",
                 ))
                 .subcommand(protected_action_with_details(
                     show_options(
@@ -358,8 +364,10 @@ Do not enter your password, cookies, or tokens in command arguments or chat."#,
                 .subcommand(protected_action_with_details(
                     list_options(
                         Command::new("list").about("List D&D Beyond books and show what is known about access"),
-                    ),
-                    "Check the `access` field to see what Beyond Gate knows about each book. `unknown` means access was not confirmed; it does not mean access was denied.",
+                    ).arg(local_name_filter("Match part of a book title locally; ignores letter case")),
+                    "Check the `access` field to see what Beyond Gate knows about each book. `unknown` means access was not confirmed; it does not mean access was denied.\n\
+                     --name filters titles only after full Web-catalog and ownership validation. The catalog is unpaged and capped at 1,000 records.\n\
+                     No additional discovery or book content is fetched.",
                 ))
                 .subcommand(protected_action_with_details(
                     list_options(
@@ -479,6 +487,9 @@ fn item_search(magic: bool, name: &'static str) -> Command {
          Basic and Advanced Filters are sent as website query parameters before pagination.\n\
          Page defaults to 1. No pages are followed automatically.\n\
          Copy the numeric magic-item ID or complete slug to magic-item show.\n\
+         Homebrew only uses a separate catalog. Source, source-category, and partnered-content filters are unsupported there.\n\
+         Homebrew list/search replaces a separate public ID-to-slug index. Numeric homebrew show needs its last result; full slugs need no index.\n\
+         Attunement and charges default to any; official partnered content defaults to no.\n\
          Effect subtypes require their declared parent type and verified preload data."
         } else { "Returns displayed metadata and website links, not API definition keys or rules.\n\
          IDs are website filter option IDs, not ownership or access grants.\n\
@@ -510,6 +521,13 @@ fn item_search(magic: bool, name: &'static str) -> Command {
         );
     }
     if magic {
+        command = command.arg(
+            Arg::new("homebrew")
+                .long("homebrew")
+                .value_parser(["exclude", "only"])
+                .default_value("exclude")
+                .help("Official-only (default) or homebrew-only; no mixed catalog"),
+        );
         for (_, flag, _) in EFFECT_IDS {
             command = command.arg(Arg::new(flag).long(flag).value_name("ID")
                 .value_parser(clap::value_parser!(u32).range(1..))
@@ -521,11 +539,6 @@ fn item_search(magic: bool, name: &'static str) -> Command {
                     .long(flag)
                     .value_name("VALUE")
                     .value_parser(["yes", "no", "any"])
-                    .default_value(if flag == "partnered-content" {
-                        "no"
-                    } else {
-                        "any"
-                    })
                     .help("Website restriction: yes, no, or any"),
             );
         }
@@ -715,6 +728,14 @@ fn monster_list() -> Command {
             .value_name("NAME")
             .value_parser(ValueParser::new(valid_monster_name))
             .help("Search by monster name; at most 256 bytes"),
+    )
+    .arg(
+        Arg::new("homebrew")
+            .long("homebrew")
+            .value_name("SCOPE")
+            .value_parser(["exclude", "include", "only"])
+            .default_value("exclude")
+            .help("Exclude homebrew, include it with official monsters, or search homebrew only"),
     )
     .arg(
         Arg::new("skip")
@@ -1102,6 +1123,19 @@ fn valid_identifier(value: &str) -> Result<String, &'static str> {
 /// Adds output controls with the established table default for lists.
 fn list_options(command: Command) -> Command {
     protected_action(output_options(command, "table"))
+}
+
+/// Adds bounded literal text for local filtering of a validated list.
+fn local_name_filter(help: &'static str) -> Arg {
+    Arg::new("name")
+        .long("name")
+        .short('n')
+        .value_name("NAME")
+        .value_parser(ValueParser::new(valid_item_filter))
+        .help(help)
+        .long_help(format!(
+            "{help}. Use literal nonempty unpadded text without controls, at most 256 UTF-8 bytes. No wildcards or regular expressions."
+        ))
 }
 
 /// Adds output controls with labelled text for one selected record.

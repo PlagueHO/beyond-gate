@@ -94,7 +94,7 @@ operation. The CLI does not infer a source URL from an identifier.
 | [`subclass list/show`](#class-and-subclass-metadata) | Browse subclasses with parent context | Windows/Linux; scoped or bounded global metadata |
 | [`species list/show`](#species-metadata-and-selected-detail) | Browse website metadata and selected raw detail | Windows/Linux; detail route is a candidate; live access unverified |
 | [`monster list/show`](#monster-pages-and-detail) | Read one metadata page or selected raw detail | Windows/Linux; raw detail requires verified access code 1 |
-| [`background list/show`](#background-metadata-and-selected-detail) | Browse metadata or select one raw definition | Windows/Linux; complete bounded source reads; live acceptance unverified |
+| [`background list/show`](#background-metadata-and-selected-detail) | Browse metadata or select one raw definition | Windows/Linux; complete bounded source reads; focused live core check passed |
 | [`feat list/show`](#feat-metadata-and-detail-status) | Browse feat metadata or select one raw definition | Windows/Linux; bounded protected collection |
 | [`equipment list/show`](#equipment-source-pages-and-raw-detail) | Website-filtered list and checked equipment HTML | Windows/Linux; numeric show uses last-result public hints |
 | [`equipment search`](#item-website-searches) | Search one website page with name, ranges, and source options | Windows/Linux; metadata only; native acceptance unverified |
@@ -107,6 +107,42 @@ operation. The CLI does not infer a source URL from an identifier.
 | [`mcp start`](#mcp-start) | Start the sibling stdio server | Implemented |
 | [`mcp install`](#mcp-install) | Register the server with a local client | Implemented; confirms before writing |
 | [`completions`](#completions) | Generate a shell completion script | Implemented |
+
+## List name filters
+
+Every resource `list` command accepts `--name <NAME>` or `-n <NAME>`.
+Existing server and website filters keep their matching and pagination behavior.
+No command searches additional pages automatically.
+
+| Commands | Name search and result scope |
+|---|---|
+| `character list` | Local name match after validation of the complete account collection, at most 100 records |
+| `campaign list` | Local name match in the selected standard or active collection, at most 100 records; no rosters |
+| `species list` | Local name match on the checked fixed website page, at most 1,000 cards; observed pagination fails |
+| `book list` | Local title match after full Web-catalog and ownership validation; catalog cap 1,000 records |
+| `class list`, `subclass list` | Existing local name match after bounded complete discovery; parent selectors and sort order stay unchanged |
+| `monster list` | Existing server-side literal search before explicit `--skip` / `--take` pagination |
+| `spell list` | Existing website name filter before explicit `--page` pagination |
+| `equipment list`, `magic-item list` | Existing website name filters before explicit `--page` pagination |
+| `feat list`, `background list` | Existing website name filters on bounded collections |
+
+The new character, campaign, species, and book filters use case-insensitive
+literal substring matching. `vented` matches `Invented`. Book searches match
+`title`; the other three match `name`, not raw fields, IDs, or source labels.
+Lowercase conversion does not remove accents or normalize Unicode.
+Wildcards, regular expressions, and fuzzy matching are not supported.
+Use nonempty, unpadded text without control characters, at most 256 UTF-8 bytes.
+Invalid filters fail before session access with exit code 2.
+
+Local filters preserve row data, order, and duplicate names. Missing names do not
+match a supplied filter; without a filter, they remain in the result.
+No matches returns a successful empty list in the selected output format.
+All source validation and limits apply before filtering. An invalid or incomplete
+source still fails, even when the filter would exclude its records.
+An empty local result means no match in the validated returned collection.
+It does not prove that no match exists in data that was not fetched.
+These four new filters are CLI-only; matching MCP tool inputs remain unchanged.
+`book outline` does not accept `--name`.
 
 ## Output formats
 
@@ -360,6 +396,7 @@ before the website selects a page. It no longer filters a mixed API page locally
 
 ```text
 beyond-gate magic-item list [--page <PAGE>] [--name <NAME>]
+  [--homebrew <exclude|only>]
   [--type-id <ID>]... [--rarity-id <ID>]... [--tag-id <ID>]...
   [--charges <yes|no|any>] [--attunement <yes|no|any>]
   [--partnered-content <yes|no|any>] [--output <FORMAT>] [--no-headers]
@@ -376,6 +413,38 @@ weapon/armor subtypes, conditions, attached spells, sources/categories,
 defaults, and input bounds are in the linked website filter table.
 Legacy `--type`, `--rarity`, and `--tag` label flags are replaced by
 `--type-id`, `--rarity-id`, and `--tag-id`. Unknown flags fail explicitly.
+
+`--homebrew exclude` is the default and keeps the existing official catalog.
+`--homebrew only` reads one page from `/homebrew/magic-items`.
+The option follows the monster command pattern, but mixed `include` is not
+supported: these are separate catalogs with separate pagination.
+Homebrew accepts the same name, type, rarity, tag, bonus, effect, subtype,
+condition, attached-spell, attunement, and charges filters.
+Source IDs, source-category IDs, and any explicit partnered-content choice
+fail before session access in homebrew-only mode. These controls are absent
+from the homebrew form. Author and rating filters are not added.
+Homebrew rows return the same metadata fields; `notes` is empty because this
+listing has no notes field. No author or collection data is returned.
+
+```text
+beyond-gate magic-item list --homebrew only --name invented --output json
+beyond-gate magic-item show 900101 --output json
+beyond-gate magic-item show 900101-invented-dagger --output json
+```
+
+The IDs and name above are synthetic. Each successful homebrew list/search
+atomically replaces a separate public last-result ID-to-slug index, at most
+100 entries and 64 KiB. It stores only checked IDs/slugs, never names, content,
+credentials, account IDs, filters, or access status. Write failures fail the
+command. An empty result clears the index. Equipment uses its separate index.
+Numeric homebrew show needs its exact ID in this last result.
+A matching hint selects one canonical detail GET with fresh access and identity
+checks; it never grants access. Full slugs need no index or prior listing.
+An absent hint or unconfigured cache directory keeps the existing official
+numeric lookup described below. Invalid configured paths and malformed or
+unreadable indexes fail without fallback.
+The 60-second deadline includes hint IO. Blocking file workers can finish after
+cancellation. No homebrew selector is added to show.
 
 Table/TSV columns are `id`, `name`, `type`, `rarity`, `attunement`, and `notes`.
 There are no tags, source, or paging columns. JSON returns website entries,
@@ -394,7 +463,7 @@ beyond-gate magic-item show 253604
 
 API definition keys, URLs, and `--page` are rejected before session access.
 Full slugs keep one cookie GET to the fixed `/magic-items/<SLUG>` route.
-Numeric IDs use at most three cookie GETs under one fresh session and deadline:
+Numeric IDs without a homebrew hint use at most three cookie GETs under one fresh session and deadline:
 fixed numeric tooltip metadata, one name-filtered listing page, then canonical detail.
 The tooltip's checked name is a search hint, not an identity key or complete content.
 Its original title must be valid passive metadata. Unused tooltip body styling
@@ -405,7 +474,7 @@ Akmon's original detail failure was a stray closing `</p>`.
 The lookup uses page 1 with partnered content unrestricted, checks every row,
 and selects only the exact numeric ID's checked link. If the ID is absent,
 show fails explicitly; use the complete slug from list JSON instead.
-There is no generated slug, identifier cache, API scan, or automatic continuation.
+There is no generated slug, content cache, API scan, or automatic continuation.
 It returns `id`, `slug`, `name`, `source_url`, and `raw.description_html`.
 The description is complete checked HTML, not upstream API JSON.
 Unknown passive markup survives. One exact same-item `cobaltVcmList` registration
@@ -436,8 +505,9 @@ empty-paragraph repair, with matching identity/source, complete description
 presence, default raw_html absence, and empty stderr.
 The tooltip uses `application/x-javascript`; it is parsed as data without execution.
 Wider page coverage, live MCP acceptance, complete live filter enforcement,
-and real owned/shared behavior remain unverified. No fallback, rules engine, account
-write, cache, or automatic continuation is added.
+and real owned/shared behavior remain unverified. Homebrew account acceptance
+remains unverified. No fallback, rules engine, account write, content cache,
+or automatic continuation is added.
 See the [research notes](api-survey.md#magic-item-local-filter-research)
 and [MCP tools](mcp.md#magic_item_list-and-magic_item_show).
 
@@ -479,6 +549,8 @@ definition with `id`, `name`, `source_url`, `sources`, `is_repeatable`,
 `repeatable_parent_id`, and unchanged `raw`. Unknown source extensions,
 prerequisites, and child fields survive. A missing selected ID means that it is
 absent from this checked collection. No ownership or sharing is inferred.
+The selected link must match its ID. Other rows may use a canonical link to
+their declared repeatable parent, even if the parent is not in the collection.
 
 The collection and selected result are limited to 1,000 definitions/references
 and 1 MiB; show has a 60-second deadline. An oversized collection fails even
@@ -542,10 +614,10 @@ above; structured show cells use compact JSON with the shared escaping rules.
 Padded tables are preflighted against 8 MiB before output.
 
 Local bounds are 1,000 raw rows/definitions, 1,000 references per definition,
-1 MiB per response and compact result, and 30/60 seconds for list/show.
-**The observed live collection was 1,160,568 bytes. Show rejects that response
-with `BodyTooLarge` under the unchanged 1 MiB cap.** It does not truncate,
-increase limits, cache content, or invent a server-side ID filter.
+2 MiB for the show collection, 1 MiB for other responses and compact results,
+and 30/60 seconds for list/show. The observed 1,160,568-byte collection
+exceeded the former 1 MiB cap. A later focused live core check passed.
+Show does not truncate, cache content, or invent a server-side ID filter.
 Denial, rejected/expired sessions, missing records, invalid input, malformed
 data, incomplete results, unsupported operations, and limits remain distinct.
 Local input errors exit 2; source/read errors exit 1. Errors leave stdout empty.
@@ -563,6 +635,8 @@ and [matching MCP tools](mcp.md#background_list-and-background_show).
 beyond-gate monster list
 beyond-gate monster list --name wolf --cr-max 2 --size-min-id 4 --size-max-id 5 --output json
 beyond-gate monster list -n wolf --cr-max 2 --skip 10 --take 10 --format tsv
+beyond-gate monster list --homebrew include --name wolf --output json
+beyond-gate monster list --homebrew only --name wolf --output json
 beyond-gate monster show <id>
 ```
 
@@ -580,11 +654,19 @@ The 100-record ceiling is local policy, not a verified upstream maximum.
 `--size-min-id` and `--size-max-id` replace arbitrary `--size-id` selections.
 Mythic and Partnered Content options are unsupported and explicitly rejected.
 The old default exclusion of partnered content no longer applies.
-The request always includes `showHomebrew=f`; there is no homebrew toggle.
+`--homebrew exclude` is the default and keeps official-only results.
+Use `--homebrew include` for official and homebrew results together.
+Use `--homebrew only` for homebrew-only results. The service applies this
+selector before pagination; the CLI does not filter returned rows.
+Source filters remain unchanged in all three modes.
+The [official client source](api-survey.md#homebrew-monster-query-contract)
+establishes these request modes, not live homebrew availability.
+Public, private, collected, and shared homebrew coverage remains unverified.
 
 | CLI options | Matching MCP fields | Values |
 |-------------|---------------------|--------|
 | `--name`, `-n`; `--skip`, `--take` | `name`; `skip`, `take` | Literal text; unsigned offset; count 1-100 |
+| `--homebrew` | `homebrew` | `exclude` (default), `include`, or `only` |
 | `--cr-min`, `--cr-max` | `cr_min`, `cr_max` | Literal `0`, `1/8`, `1/4`, `1/2`, or integer 1 through 30 |
 | `--type-id`, `--subtype-id` | `type_ids`, `subtype_ids` | Service filter IDs |
 | `--size-min-id`, `--size-max-id` | `size_min_id`, `size_max_id` | Size bounds: 2 Tiny, 3 Small, 4 Medium, 5 Large, 6 Huge, 7 Gargantuan |
@@ -636,6 +718,9 @@ unknown statistics, nested structures, source references, and description
 fields. It does not substitute list metadata for detail. Raw fields are data,
 not instructions. Missing fields are not invented. No rules year, ownership
 label, complete stat-block coverage, or complete source-book text is inferred.
+To show a homebrew result, pass its returned `id` to `monster show <id>`.
+Show has no homebrew selector. It checks the selected record's fresh access
+and identity in the same way as an official record. Homebrew status is not a grant.
 
 By default, after the detail access and identity checks, `show` makes one credential-free
 GET to `https://www.dndbeyond.com/api/config/json`. A separate `resolved` block
@@ -765,13 +850,16 @@ unverified. More live account tests require separate approval.
 
 ```text
 beyond-gate species list
+beyond-gate species list --name origin
 beyond-gate species list --output json
 beyond-gate species show 17
 ```
 
 List returns an array with `id`, `name`, `source`, `source_url`, and
-`is_legacy`. It parses the fixed public page. The site search is client-side,
-so no search filter or paging input is inferred. Show defaults to labelled text and
+`is_legacy`. It parses the fixed public page. `--name` / `-n` applies the
+[local matching rule](#list-name-filters) to checked card names. No server-side
+name query or paging input is inferred. Observed pagination fails; the filter
+does not search another page. Show defaults to labelled text and
 adds `raw`, which preserves the selected source record and unknown fields.
 IDs are positive canonical decimal integers that fit `u64`. List defaults to
 a table. Both commands support `--output` / `-o`, the `--format` alias, and
@@ -780,10 +868,13 @@ a table. Both commands support `--output` / `-o`, the `--format` alias, and
 Show reads the fixed `/character/v5/game-data/races` collection once and
 selects an ID from that fresh response. It does not request the displayed
 website link. The response must have a successful character-service envelope,
-an array `data`, and null `pagination`. Missing or malformed page structure,
-duplicate IDs, denied reads, unsupported paging, and over-limit results fail
-without partial output. The list has a 1,000-entry, 1 MiB, and 30-second limit.
-Show has a 1,000-record, 1 MiB response/result, and 60-second limit.
+an array `data`, and null `pagination`. Repeated collection IDs require distinct
+positive `entityRaceTypeId` values. A selected ID matching multiple records
+fails as ambiguous. Missing or malformed page structure, conflicting IDs,
+denied reads, unsupported paging, and over-limit results fail without partial
+output. The list has a 1,000-entry, 1 MiB, and 30-second limit.
+Show has a 1,000-record, 2 MiB collection response, 1 MiB result, and
+60-second limit.
 
 Browser evidence confirms the public page structure, not detail access. The
 candidate detail route still lacks live response and access evidence. See the
@@ -1036,13 +1127,16 @@ There are no account, URL, or fixture options.
 ### character list
 
 ```text
-beyond-gate character list [-o, --output <FORMAT>] [--no-headers]
+beyond-gate character list [--name <NAME>] [-o, --output <FORMAT>] [--no-headers]
+beyond-gate character list -n hero -o json
 ```
 
 Lists character summaries. No positional arguments are required.
 Table and TSV columns are `id`, `name`, and `source_url`, in that order.
 JSON is an array of [character objects](#character-and-campaign-objects), including
 the structured `raw` field. Source order is preserved.
+`--name` / `-n` uses the [local matching rule](#list-name-filters) on validated
+character names. Missing names do not match; raw fields are not searched.
 
 The operation requests the account's default character collection. It accepts
 only a complete response with zero offset, a total matching the returned count,
@@ -1068,7 +1162,8 @@ use code 1.
 ### campaign list
 
 ```text
-beyond-gate campaign list [--active-only] [-o, --output <FORMAT>] [--no-headers]
+beyond-gate campaign list [--active-only] [--name <NAME>] [-o, --output <FORMAT>] [--no-headers]
+beyond-gate campaign list --active-only -n invented -o json
 ```
 
 Lists campaigns without loading rosters. `--active-only` selects the active
@@ -1078,6 +1173,9 @@ is used. No positional arguments are required. Table and TSV columns are
 `character_ids`, in that order. JSON is an array of
 [campaign objects](#character-and-campaign-objects), including `raw`.
 The `character_ids` value is `null` because the list does not load a roster.
+`--name` / `-n` uses the [local matching rule](#list-name-filters) on campaign
+names after validation. With `--active-only`, it searches only the active
+collection. Missing names do not match. No other collection or roster is fetched.
 
 The source response is bounded to 100 records. Invalid options fail with code 2.
 Session, transport, malformed-response, and limit failures use code 1 without a
@@ -1105,7 +1203,8 @@ failures use code 1.
 ### book list
 
 ```text
-beyond-gate book list [--format <FORMAT>] [--no-headers]
+beyond-gate book list [--name <NAME>] [--format <FORMAT>] [--no-headers]
+beyond-gate book list -n invented -o json
 ```
 
 Lists Web-catalog book metadata and separate access observations. No positional arguments are
@@ -1113,6 +1212,10 @@ required. Table and TSV columns are `id`, `title`, `access`, and `source_url`, i
 that order. JSON is an array of [book objects](#book-objects), including `evidence`.
 Catalog visibility and prior purchase or sharing observations do not grant access
 to a later read.
+`--name` / `-n` uses the [local matching rule](#list-name-filters) on book
+titles after complete catalog, configuration, and ownership validation.
+Matching entries keep all access observations and evidence. No additional
+discovery or book content is fetched.
 
 Windows discovery uses fixed public configuration, source, and ownership GETs without retries or
 automatic continuation. The complete operation has a 30-second deadline. Each

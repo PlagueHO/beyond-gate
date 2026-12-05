@@ -36,6 +36,22 @@ async fn successful_synthetic_reads_preserve_raw_and_repeatable_fields() {
     assert_eq!(paths[2], "/character/v5/game-data/feats?sharingSetting=2");
 }
 
+/// Accepts an unselected parent link without weakening selected identity.
+#[tokio::test]
+async fn parent_link_does_not_block_another_selected_feat() {
+    let session = fixture::session(Scenario::ParentLink).expect("fixture");
+    let selected = show(&session, "17").await.expect("selected feat");
+    assert_eq!(selected["raw"], fixture::record(17));
+    assert_eq!(
+        selected["source_url"],
+        "https://www.dndbeyond.com/feats/17-invented"
+    );
+    assert!(matches!(
+        show(&session, "18").await,
+        Err(FeatError::InvalidResponse)
+    ));
+}
+
 /// Rejects invalid IDs before session or network access.
 #[tokio::test]
 async fn invalid_show_ids_fail_before_access() {
@@ -256,6 +272,46 @@ fn every_row_must_pass_without_inventing_parent_closure() {
         selected(fixture::envelope(vec![row]), "17", &sources).expect("absent flag")["is_repeatable"],
         Value::Null
     );
+}
+
+/// Requires canonical parent links and permits an unreturned parent only for other rows.
+#[test]
+fn unselected_parent_links_preserve_identity_checks() {
+    let sources = HashSet::from([7]);
+    let selected_row = fixture::record(17);
+    let mut child = fixture::record(18);
+    child["repeatableParentId"] = json!(19);
+    child["moreDetailsUrl"] = json!("/feats/19-invented");
+    assert!(
+        selected(
+            fixture::envelope(vec![selected_row.clone(), child.clone()]),
+            "17",
+            &sources,
+        )
+        .is_ok()
+    );
+    assert!(matches!(
+        selected(fixture::envelope(vec![child.clone()]), "18", &sources),
+        Err(FeatError::InvalidResponse)
+    ));
+    for (parent, link) in [
+        (json!(null), "/feats/19-invented"),
+        (json!(20), "/feats/19-invented"),
+        (json!(19), "https://example.com/feats/19-invented"),
+        (json!(19), "/feats/19-invented?x=1"),
+        (json!(19), "/feats/019-invented"),
+    ] {
+        child["repeatableParentId"] = parent;
+        child["moreDetailsUrl"] = json!(link);
+        assert!(matches!(
+            selected(
+                fixture::envelope(vec![selected_row.clone(), child.clone()]),
+                "17",
+                &sources,
+            ),
+            Err(FeatError::InvalidResponse)
+        ));
+    }
 }
 
 /// Requires matching form echoes, known footer, strict links, and a genuine empty marker.

@@ -94,10 +94,15 @@ impl Drop for Source {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
-        if let Err(error) = std::fs::remove_file(&self.hint_path)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            eprintln!("synthetic equipment hint cleanup failed");
+        for path in [
+            &self.hint_path,
+            &self.hint_path.with_extension("magic.json"),
+        ] {
+            if let Err(error) = std::fs::remove_file(path)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!("synthetic item hint cleanup failed");
+            }
         }
     }
 }
@@ -147,7 +152,10 @@ fn reply(scenario: Scenario, route: &str) -> (u16, String) {
     if matches!(scenario, Scenario::Oversized) {
         return (200, "x".repeat(1024 * 1024 + 1));
     }
-    if route.starts_with("/equipment?") || route.starts_with("/magic-items?") {
+    if route.starts_with("/equipment?")
+        || route.starts_with("/magic-items?")
+        || route.starts_with("/homebrew/magic-items?")
+    {
         return (200, crate::item_search::fixture::page(scenario, route));
     }
     if reqwest::Url::parse(&format!("https://www.dndbeyond.com{route}"))
@@ -157,6 +165,12 @@ fn reply(scenario: Scenario, route: &str) -> (u16, String) {
     }
     if route == "/magic-items/900001-invented-dagger" {
         return (200, crate::item_search::fixture::detail(scenario));
+    }
+    if route == "/magic-items/900101-invented-dagger" {
+        return (
+            200,
+            crate::item_search::fixture::detail(scenario).replace("900001", "900101"),
+        );
     }
     if route == "/equipment/900001-invented-item" {
         return (200, crate::item_search::fixture::equipment_detail(scenario));
@@ -280,6 +294,7 @@ fn source(scenario: Scenario) -> std::io::Result<Source> {
             let website = route.starts_with("/equipment?")
                 || route.starts_with("/equipment/")
                 || route.starts_with("/magic-items?")
+                || route.starts_with("/homebrew/magic-items?")
                 || route.starts_with("/magic-items/");
             let valid = request.starts_with("GET ")
                 && if website {

@@ -33,6 +33,14 @@ const SECTION: &str = "s-0000000000000000000000000000000000000000000000000000000
 /// A second valid identity for cursor scope rejection.
 const OTHER_SECTION: &str = "s-1111111111111111111111111111111111111111111111111111111111111111";
 
+/// Exercises duplicate names, missing names, Unicode case, and literal punctuation.
+const FILTER_NAMES: [Option<&str>; 4] = [
+    Some("Invented \u{c9}lan [Guard]"),
+    None,
+    Some("Different"),
+    Some("Invented \u{c9}lan [Guard]"),
+];
+
 /// Selects synthetic source behavior only in this integration-test executable.
 struct Fixtures {
     scenario: String,
@@ -107,6 +115,21 @@ impl ReadOperations for Fixtures {
         if self.scenario == "empty" {
             return Err(beyond_gate_core::species::SpeciesError::IncompleteResult);
         }
+        if self.scenario == "names" {
+            return Ok(Value::Array(
+                FILTER_NAMES
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, name)| {
+                        name.map(|name| json!({
+                            "id": (17 + index).to_string(), "name": name,
+                            "source": "raw-only", "is_legacy": false,
+                            "source_url": format!("https://www.dndbeyond.com/species/{}-invented", 17 + index)
+                        }))
+                    })
+                    .collect(),
+            ));
+        }
         Ok(json!([
             {"id":"17","name":"Invented Origin","source":"Invented Source",
                 "source_url":"https://www.dndbeyond.com/species/17-invented","is_legacy":false},
@@ -139,6 +162,22 @@ impl ReadOperations for Fixtures {
     ) -> Result<CharacterSnapshot, CharacterCampaignError> {
         if self.scenario == "malformed" {
             return Err(CharacterCampaignError::InvalidMetadata);
+        }
+        if self.scenario == "names" {
+            return character_campaign::assemble_characters([Ok(CharacterPage {
+                cursor: None,
+                entries: FILTER_NAMES
+                    .iter()
+                    .enumerate()
+                    .map(|(index, name)| CharacterRecord {
+                        id: format!("hero-{index}"),
+                        name: name.map(str::to_owned),
+                        source_url: None,
+                        raw: json!({"preserved": index, "name": "raw-only"}),
+                    })
+                    .collect(),
+                next_cursor: None,
+            })]);
         }
         let entries = if self.scenario == "empty" {
             vec![]
@@ -189,10 +228,27 @@ impl ReadOperations for Fixtures {
     async fn list_campaigns(
         &self,
         _session: &Session,
-        _active_only: bool,
+        active_only: bool,
     ) -> Result<CampaignSnapshot, CharacterCampaignError> {
         if self.scenario == "malformed" {
             return Err(CharacterCampaignError::InvalidMetadata);
+        }
+        if self.scenario == "names" {
+            return character_campaign::assemble_campaigns([Ok(CampaignPage {
+                cursor: None,
+                entries: FILTER_NAMES
+                    .iter()
+                    .enumerate()
+                    .map(|(index, name)| CampaignRecord {
+                        id: format!("campaign-{index}"),
+                        name: name.map(str::to_owned),
+                        source_url: None,
+                        character_ids: Some(vec![format!("hero-{index}")]),
+                        raw: json!({"active_only": active_only, "name": "raw-only"}),
+                    })
+                    .collect(),
+                next_cursor: None,
+            })]);
         }
         let entries = if self.scenario == "empty" {
             vec![]
@@ -239,6 +295,26 @@ impl ReadOperations for Fixtures {
     ) -> Result<LibrarySnapshot, LibraryError> {
         if self.scenario == "malformed" {
             return Err(LibraryError::InvalidMetadata);
+        }
+        if self.scenario == "names" {
+            return library::assemble_library([Ok(LibraryPage {
+                cursor: None,
+                entries: FILTER_NAMES
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, name)| {
+                        name.map(|name| BookRecord {
+                            id: (index + 1).to_string(),
+                            title: name.to_owned(),
+                            source_url: format!("https://example.com/raw-only-{index}"),
+                            evidence: AccessEvidence::Purchased {
+                                state: AccessState::Granted,
+                            },
+                        })
+                    })
+                    .collect(),
+                next_cursor: None,
+            })]);
         }
         let evidence = [
             AccessEvidence::Purchased {
@@ -491,6 +567,140 @@ fn list_contracts() {
         vec!["book", "list"],
     ] {
         failure(run("malformed", &arguments), 1, "metadata is invalid");
+    }
+}
+
+/// Checks local filtering across every output format without changing row contents.
+fn local_name_filter_contracts() {
+    for resource in ["character", "campaign", "species", "book"] {
+        let baseline = read_json(&run("names", &[resource, "list", "-o", "json"]));
+        let rows = baseline.as_array().expect("unfiltered rows");
+        let expected = json!([rows[0], rows[rows.len() - 1]]);
+        for name in ["vEnTeD", "\u{e9}LAN", "[gUaRd]"] {
+            assert_eq!(
+                read_json(&run(
+                    "names",
+                    &[resource, "list", "--name", name, "-o", "json"]
+                )),
+                expected,
+                "{resource}: {name}"
+            );
+        }
+        assert_eq!(
+            read_json(&run(
+                "names",
+                &[resource, "list", "-n", "Different", "-o", "json"]
+            )),
+            json!([rows[rows.len() - 2]])
+        );
+        for name in ["missing", "elan", "Gu.*", "raw-only"] {
+            assert_eq!(
+                read_json(&run("names", &[resource, "list", "-n", name, "-o", "json"])),
+                json!([])
+            );
+        }
+        for format in ["table", "tsv"] {
+            for headers in [true, false] {
+                let mut args = vec![resource, "list", "-n", "[guard]", "-o", format];
+                if !headers {
+                    args.push("--no-headers");
+                }
+                let matched = run("names", &args);
+                assert!(matched.status.success());
+                assert!(matched.stderr.is_empty());
+                let text = String::from_utf8_lossy(&matched.stdout);
+                assert_eq!(text.matches("Invented \u{c9}lan [Guard]").count(), 2);
+                assert!(!text.contains("Different"));
+                let header_lines = if !headers {
+                    0
+                } else if format == "table" {
+                    2
+                } else {
+                    1
+                };
+                assert_eq!(text.lines().count(), 2 + header_lines);
+                args[3] = "missing";
+                let empty = run("names", &args);
+                assert!(empty.status.success());
+                assert!(empty.stderr.is_empty());
+                assert_eq!(
+                    String::from_utf8_lossy(&empty.stdout).lines().count(),
+                    header_lines
+                );
+                if headers {
+                    assert!(String::from_utf8_lossy(&empty.stdout).starts_with("id"));
+                } else {
+                    assert!(empty.stdout.is_empty());
+                }
+            }
+        }
+    }
+    let active = read_json(&run(
+        "names",
+        &[
+            "campaign",
+            "list",
+            "--active-only",
+            "-n",
+            "[guard]",
+            "-o",
+            "json",
+        ],
+    ));
+    assert_eq!(active.as_array().expect("active rows").len(), 2);
+    assert!(
+        active
+            .as_array()
+            .expect("active rows")
+            .iter()
+            .all(|row| row["raw"]["active_only"] == true)
+    );
+}
+
+/// Checks fixed source validation and request counts before local name selection.
+fn local_name_filter_source_contracts() {
+    for (resource, scenario) in [
+        ("character", "name-source-character"),
+        ("campaign", "name-source-campaign"),
+        ("species", "name-source-species"),
+        ("book", "name-source-book"),
+    ] {
+        assert!(
+            !read_json(&run(
+                scenario,
+                &[resource, "list", "-n", "Invented", "-o", "json"]
+            ))
+            .as_array()
+            .expect("matched rows")
+            .is_empty()
+        );
+        assert_eq!(
+            read_json(&run(
+                scenario,
+                &[resource, "list", "-n", "missing", "-o", "json"]
+            )),
+            json!([])
+        );
+    }
+    for (resource, scenario) in [
+        ("character", "name-source-character-incomplete"),
+        ("campaign", "name-source-campaign-malformed"),
+        ("species", "name-source-species-incomplete"),
+        ("species", "name-source-species-oversized"),
+        ("species", "name-source-species-malformed"),
+        ("species", "name-source-species-denied"),
+        ("book", "name-source-book-incomplete"),
+        ("book", "name-source-book-oversized"),
+        ("book", "name-source-book-evidence"),
+        ("book", "name-source-book-denied"),
+    ] {
+        for name in ["Invented", "missing"] {
+            failure(
+                run(scenario, &[resource, "list", "-n", name, "-o", "json"]),
+                1,
+                "error:",
+            );
+        }
     }
 }
 
@@ -1132,6 +1342,68 @@ fn equipment_contracts() {
 
 /// Checks server filtering, compact numeric IDs, and checked website detail.
 fn magic_item_contracts() {
+    let homebrew = read_json(&run(
+        "equipment-normal",
+        &[
+            "magic-item",
+            "list",
+            "--homebrew",
+            "only",
+            "--type-id",
+            "9",
+            "-o",
+            "json",
+        ],
+    ));
+    assert_eq!(homebrew["entries"][0]["id"], "900101");
+    assert_eq!(homebrew["entries"][0]["notes"], "");
+    assert_eq!(homebrew["filters"]["homebrew"], "only");
+    let homebrew_detail = read_json(&run(
+        "equipment-homebrew-roundtrip",
+        &["magic-item", "show", "900101", "-o", "json"],
+    ));
+    assert_eq!(
+        homebrew_detail["source_url"],
+        homebrew["entries"][0]["source_url"]
+    );
+    assert!(homebrew_detail.get("raw_html").is_none());
+    assert_eq!(
+        homebrew_detail,
+        read_json(&run(
+            "equipment-normal",
+            &["magic-item", "show", "900101-invented-dagger", "-o", "json"]
+        ))
+    );
+    let empty = read_json(&run(
+        "equipment-normal",
+        &[
+            "magic-item",
+            "search",
+            "--homebrew",
+            "only",
+            "--name",
+            "absent",
+            "-o",
+            "json",
+        ],
+    ));
+    assert_eq!(empty["entries"], json!([]));
+    failure(
+        run(
+            "equipment-denied",
+            &["magic-item", "list", "--homebrew", "only"],
+        ),
+        1,
+        "access_denied",
+    );
+    failure(
+        run(
+            "equipment-denied",
+            &["magic-item", "show", "900101-invented-dagger"],
+        ),
+        1,
+        "access_denied",
+    );
     let arguments = [
         "magic-item",
         "list",
@@ -1661,6 +1933,57 @@ fn main() {
                 &mut io::stderr().lock(),
             ));
         }
+        if let Some(name) = scenario.strip_prefix("name-source-") {
+            use beyond_gate_core::{
+                character_campaign::fixture as characters, library::fixture as books,
+                species::fixture as species,
+            };
+            let session = match name {
+                "character" | "campaign" => characters::session(characters::Scenario::Normal),
+                "character-incomplete" => {
+                    characters::session(characters::Scenario::IncompleteCharacters)
+                }
+                "campaign-malformed" => {
+                    characters::session(characters::Scenario::MalformedCampaigns)
+                }
+                "species" => species::session(species::Scenario::Normal),
+                "species-incomplete" => species::session(species::Scenario::Incomplete),
+                "species-oversized" => species::session(species::Scenario::TooManyRecords),
+                "species-malformed" => species::session(species::Scenario::Malformed),
+                "species-denied" => species::session(species::Scenario::Denied),
+                "book" => books::session(books::Scenario::Normal),
+                "book-incomplete" => books::session(books::Scenario::Incomplete),
+                "book-oversized" => books::session(books::Scenario::Oversized),
+                "book-evidence" => books::session(books::Scenario::InvalidHiddenEvidence),
+                "book-denied" => books::session(books::Scenario::Denied),
+                _ => panic!("unknown synthetic name-filter source"),
+            }
+            .expect("invented list source");
+            let code = beyond_gate_cli::run_with_session_input(
+                cli_arguments,
+                &beyond_gate_cli::LiveReads,
+                &session,
+                &mut io::empty(),
+                &mut io::stdout().lock(),
+                &mut io::stderr().lock(),
+            );
+            if name.starts_with("book") {
+                assert_eq!(
+                    books::request_count(&session),
+                    if matches!(name, "book-incomplete" | "book-oversized") {
+                        2
+                    } else {
+                        3
+                    }
+                );
+            } else if name.starts_with("species") {
+                assert_eq!(species::requested_routes(&session), ["/species"]);
+            } else {
+                assert_eq!(characters::request_count(&session), 1);
+            }
+            drop(session);
+            std::process::exit(code);
+        }
         if let Some(name) = scenario.strip_prefix("class-") {
             use beyond_gate_core::class_catalog::fixture::{self, Scenario};
             let source = match name {
@@ -1717,7 +2040,7 @@ fn main() {
         if let Some(name) = scenario.strip_prefix("equipment-") {
             use beyond_gate_core::item_catalog::fixture::{self, Scenario};
             let source = match name {
-                "normal" | "roundtrip" => Scenario::Normal,
+                "normal" | "roundtrip" | "homebrew-roundtrip" => Scenario::Normal,
                 "html" => Scenario::HtmlInline,
                 "magic-only" => Scenario::MagicOnly,
                 "empty" => Scenario::Empty,
@@ -1738,11 +2061,24 @@ fn main() {
                 _ => panic!("unknown synthetic equipment source"),
             };
             let session = fixture::session(source).expect("invented item service");
-            if name == "roundtrip" {
+            if matches!(name, "roundtrip" | "homebrew-roundtrip") {
                 let mut listed = Vec::new();
                 let mut errors = Vec::new();
+                let list = if name == "homebrew-roundtrip" {
+                    vec![
+                        "beyond-gate",
+                        "magic-item",
+                        "list",
+                        "--homebrew",
+                        "only",
+                        "-o",
+                        "json",
+                    ]
+                } else {
+                    vec!["beyond-gate", "equipment", "list", "-o", "json"]
+                };
                 let code = beyond_gate_cli::run_with_session_input(
-                    ["beyond-gate", "equipment", "list", "-o", "json"],
+                    list,
                     &beyond_gate_cli::LiveReads,
                     &session,
                     &mut io::empty(),
@@ -1752,7 +2088,14 @@ fn main() {
                 assert_eq!(code, 0, "synthetic list-to-show setup failed");
                 assert!(errors.is_empty());
                 let listed: Value = serde_json::from_slice(&listed).expect("listed identities");
-                assert_eq!(listed["entries"][0]["id"], "900001");
+                assert_eq!(
+                    listed["entries"][0]["id"],
+                    if name == "homebrew-roundtrip" {
+                        "900101"
+                    } else {
+                        "900001"
+                    }
+                );
             }
             let code = beyond_gate_cli::run_with_session_input(
                 cli_arguments,
@@ -1811,6 +2154,8 @@ fn main() {
     }
     import_process::check();
     list_contracts();
+    local_name_filter_contracts();
+    local_name_filter_source_contracts();
     species_contracts();
     html_extension_contracts();
     spell_contracts();
@@ -1927,6 +2272,7 @@ fn item_search_contracts() {
     assert_eq!(
         value["filters"],
         json!({
+            "homebrew": "exclude",
             "name": "Invented dagger",
             "type_ids": [9],
             "rarity_ids": [2, 3],

@@ -7,6 +7,26 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Magic-item list/search accepts `--homebrew exclude|only` and the matching MCP
+  field. Official-only remains the default; mixed `include` is unsupported.
+  Homebrew uses one separate website catalog page with existing supported
+  filters. Source/category IDs and explicit partnered-content filters fail.
+  Homebrew results replace a separate checked ID-to-slug index for numeric show;
+  full slugs need no prior list. Only IDs/slugs are stored, not content or access.
+  Show keeps fresh access, identity, and HTML checks. Equipment is unchanged.
+  Tests use synthetic data; native homebrew account acceptance is unverified.
+- Monster list accepts `--homebrew exclude|include|only` and the matching MCP
+  `homebrew` field. The default stays official-only. Mixed and homebrew-only
+  searches keep source filters and explicit pagination. Selected homebrew IDs
+  use the existing show command and fresh code-1 access check.
+  Official client source establishes request construction; synthetic tests cover
+  results, no matches, and denied access. Live homebrew availability is unverified.
+- CLI `character list`, `campaign list`, `species list`, and `book list` now
+  accept `--name` / `-n`. All resource lists support a name filter.
+  The four new filters use local case-insensitive literal substring matching
+  on validated names or book titles. They preserve row order and data and
+  search only the existing bounded results, without extra page requests.
+  Existing name filters and MCP inputs remain unchanged.
 - Magic-item list/search now include displayed notes in CLI table, TSV, and JSON
   and MCP results. Notes use bounded plain text from the same listing request.
   Missing or blank notes are empty; duplicate, unsafe, or oversized notes fail.
@@ -61,6 +81,30 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Help distinguishes saving login from process-only `--auth-prompt`.
   Invalid login/import arguments use fixed diagnostics without supplied values.
   Direct credential-value arguments remain excluded.
+- An opt-in live entity suite with 24 cases across 12 implemented families:
+  one list and one explicitly selected detail per family. Strict local selectors
+  validate before hidden process-only input. One shared Rust process uses unchanged
+  production readers, a reviewed 74-attempt maximum, and first-failure stopping.
+  Focused runs cannot claim full coverage. Reports exclude selected IDs and raw
+  data. Offline tests cover selection, stops, timeout, one-process execution,
+  protocol safety, and cleanup. Item checks now use the CLI/MCP website readers.
+  One approved full `scripts\test-live-entities.ps1` run passed all 24 cases
+  with selected records through the production core readers. It did not verify
+  live CLI/MCP process output or access to other selections.
+- A separate opt-in Pester live API suite for public configuration, session
+  exchange, Web-catalog metadata, and ownership through the production Rust reader.
+  Hidden or explicitly selected environment input remains process-only.
+  The fixed scope permits at most five HTTP attempts and emits only safe results.
+  Synthetic guards cover input, approval, process limits, cleanup, and redaction.
+  Ordinary CI remains offline. A later user-run invocation reported successful
+  live acceptance for this library scope only.
+- Pester 6.2.0 development setup and independently runnable end-to-end test files.
+  Existing PowerShell commands now use Pester fixtures and assertions.
+  CLI, installation, direct MCP, and CLI-started MCP checks preserve the shared
+  inventory, sanitized JSON reports, blocked prerequisites, and coverage exit rules.
+  Offline CI runs the same harness and contracts on Windows, Linux, and macOS.
+  These inventory checks make no live requests. Native storage still requires
+  separate approval.
 - Support, compatibility, and privacy policies with best-effort pre-1.0
   expectations, tested platform/client limits, upstream failure recovery,
   session-source lifetime, network destinations, and manual extension permissions.
@@ -80,7 +124,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Pinned cargo-deny local and CI checks cover all Rust targets and features,
   build/test dependencies, advisories, and reviewed licenses, including MPL-2.0.
   Controlled offline tests check rejection, freshness, and failure propagation.
-  Four named unmaintained-package advisories have approved temporary exceptions
+  Three named unmaintained-package advisories have approved temporary exceptions
   through 2026-12-20, with separate tracking issues. Vulnerability and license
   checks remain active.
 - A VitePress documentation site with the Gatehouse theme, existing Beyond Gate
@@ -213,8 +257,8 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fresh complete checked collection and preserves source-reference extensions.
   Denied, expired/rejected, missing, malformed, incomplete, unsupported, and
   over-limit results fail without partial output. No ownership or monster
-  access code is inferred. The observed live collection exceeds the unchanged
-  1 MiB transport cap; show rejects that response explicitly. Native
+  access code is inferred. The observed live collection exceeded the former
+  1 MiB transport cap; the revised cap has not had a live check. Native
   compatibility, account acceptance, and real sharing remain unverified.
 - Bounded Windows monster reads through shared core operations, CLI
   `monster list/show`, and MCP `monster_list`/`monster_show`.
@@ -576,6 +620,19 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Updated `snow` to 0.10.3 and its Curve25519 dependency to a patched version
+  for RUSTSEC-2026-0620. The pairing protocol and selected features are unchanged.
+- Species show permits repeated collection IDs with distinct positive type IDs.
+  An ID that selects multiple records still fails; no variant or access is guessed.
+  A redacted live diagnostic found this pattern. A focused live core list and
+  detail check passed with a different unique ID.
+- Feat show accepts canonical links to declared parents on unselected rows.
+  Selected links still must match their own ID. No parent access is inferred.
+  A redacted live diagnostic found this link pattern. A focused live core
+  list and detail check later passed with a different selected feat.
+- Raised only the background and species show collection input caps to 2 MiB.
+  Other response caps, the 1 MiB result cap, and access checks remain unchanged.
+  Focused live core checks passed for background and species.
 - Magic-item CLI/MCP show now accepts numeric website IDs or complete slugs and
   reads checked description HTML instead of an API definition. Numeric IDs use
   checked tooltip name metadata, one name-filtered lookup page, and only the
@@ -639,7 +696,8 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and source `total` with checked nullable `next_skip`. No HTML fallback,
   selected-ID discovery, local filtering, or automatic continuation remains.
   Use client-derived query keys, repeated IDs, CR service IDs, `t`/`f` booleans,
-  and fixed `showHomebrew=f`. Tags and Source Category remain supported.
+  and default `showHomebrew=f`. The homebrew selector above adds mixed and
+  homebrew-only queries. Tags and Source Category remain supported.
   Replace `page` and arbitrary `size_ids` with offsets and size bounds 2-7.
   Reject Mythic and Partnered Content options; the old partnered exclusion is
   no longer implied. Complete pagination, all rows, and exact access keys
@@ -723,8 +781,13 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+<<<<<<< HEAD
 - Updated the browser pairing dependency to resolve RUSTSEC-2026-0620 without
   weakening the Rust dependency policy.
+=======
+- Removed the unused chrono advisory exception after the dependency left the
+  lockfile, restoring the strict dependency policy check.
+>>>>>>> origin/main
 - Package checks use a complete website slug for equipment show. The unknown
   argument check still requires exit code 2, empty stdout, and the exact diagnostic.
   MCP checks include both new item search tools in discovery and unknown-field rejection.

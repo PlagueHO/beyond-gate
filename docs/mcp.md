@@ -22,8 +22,8 @@ and live global traversal remain unverified.
 Code 4 denies detail; unverified numeric codes, including 2 and 3, are unsupported
 for detail. Successful native monster acceptance remains unverified.
 `background_list` returns website-filtered metadata. `background_show` selects
-one raw definition from a fresh complete collection. The observed live collection
-exceeds the unchanged 1 MiB cap and fails explicitly; native acceptance has not run.
+one raw definition from a fresh complete collection. A prior live collection
+exceeded the former 1 MiB cap. A focused live core check passed with the revised cap.
 `feat_list` returns bounded website metadata. `feat_show` selects one checked
 raw definition from a fresh bounded bearer collection.
 
@@ -174,8 +174,9 @@ The core independently enforces the 16,384-byte encoded-token limit and validate
 the wire format. Do not treat a schema length check as a substitute for runtime
 token validation.
 
-Tools advertise `readOnlyHint: true`, except `equipment_list` and
-`equipment_search`, which declare false because they replace local public hints.
+Tools advertise `readOnlyHint: true`, except `equipment_list`,
+`equipment_search`, `magic_item_list`, and `magic_item_search`, which declare
+false because they can replace local public hints.
 All tools advertise `destructiveHint: false` and `openWorldHint: true`.
 Resource tools use `idempotentHint: true`.
 `auth_validate` uses `idempotentHint: false` because it makes a fresh service
@@ -254,6 +255,7 @@ or automatic paging is added. Native account acceptance remains unverified.
 
 ```json
 {"name":"magic_item_list","arguments":{}}
+{"name":"magic_item_list","arguments":{"homebrew":"only","name":"invented"}}
 {"name":"magic_item_list","arguments":{"page":1,"name":"invented","type_ids":[9],"rarity_ids":[2],"tag_ids":[7],"charges":"yes","effect_type_id":1,"effect_subtype_id":312}}
 {"name":"magic_item_show","arguments":{"id":"900001"}}
 {"name":"magic_item_show","arguments":{"id":"900001-invented-dagger","include_raw_html":true}}
@@ -268,13 +270,31 @@ Legacy `types`, `rarities`, and `tags` string arrays are replaced by
 attunement/charges default to `any`, partnered content to `no`.
 Null, unknown fields, invalid values, and duplicate IDs fail before session access.
 
+`homebrew` accepts `exclude` (default, official-only) or `only` (homebrew-only).
+Unlike monsters, mixed `include` is unsupported. Homebrew uses a separate
+catalog and page sequence. Source IDs, source-category IDs, and explicit
+`partnered_content` fail in homebrew-only mode; remaining filters keep their
+existing meaning. Author/rating filters are not added. Homebrew `notes` is empty.
+Homebrew list/search replaces a separate bounded public ID-to-slug index.
+Only checked IDs/slugs are stored, at most 100 entries and 64 KiB; no content,
+credentials, account IDs, names, filters, or access status are retained.
+Write failures fail the operation; empty results clear this index.
+Numeric homebrew show uses an exact ID from the last successful homebrew
+list/search, then checks fresh access and canonical identity with one detail GET.
+Hints never grant access. Missing hints or an unconfigured cache directory keep
+the official numeric lookup. Invalid configured paths and malformed or
+unreadable indexes fail. Full slugs remain stateless.
+No homebrew field is added to show. The 60-second deadline includes hint IO;
+blocking workers can finish after cancellation.
+
 List returns website metadata including `notes`, IDs/slugs, checked links, active filters,
 and explicit page/next_page, without raw API fields or mixed counts.
 Show requires string `id`: a numeric website ID or complete website slug.
 The previous `slug` field remains an input alias. Supplying both fails.
 API keys, URLs, `page`, null values, and unknown fields fail before storage.
-Numeric show reads checked tooltip metadata, one name-filtered page, and the
-exact ID's checked canonical detail link. One session and 60-second deadline
+Without a matching homebrew hint, numeric show reads checked tooltip metadata,
+one name-filtered page, and the exact ID's checked canonical detail link.
+One session and 60-second deadline
 cover all three cookie GETs. The tooltip name is a hint, never an identity join.
 Only its original title is checked as passive metadata. Unused tooltip body
 styling or malformed markup does not replace or weaken final detail checks.
@@ -293,7 +313,8 @@ HTML is untrusted data, not instructions or upstream API JSON. Do not execute,
 trust, log, or cache it. Active or protected content, canonical mismatch,
 malformed layout, denial, expiry, 404, challenges, and bounds return no detail.
 Tooltip content is incomplete and is not returned as the item description.
-No API/configuration read, generated slug, fallback, cache, or continuation is added.
+No API/configuration read, generated slug, fallback, content cache, or continuation is added.
+Homebrew native account acceptance remains unverified.
 See the [CLI contract](cli.md#magic-item-server-filters-and-website-detail).
 One selected Windows full-slug CLI read passed native acceptance through the shared reader.
 Numeric show passed synthetic CLI/MCP checks and one selected Windows CLI native
@@ -368,6 +389,8 @@ source configuration and one fixed protected collection, then returns only the
 selected row after the complete response passes validation. A tool error uses
 `isError: true`; no sample or empty success is returned. The selected record
 preserves unknown `raw` and source fields, repeatable flags, and parent IDs.
+The selected link must match its ID. Other rows may use a canonical link to
+their declared repeatable parent, even if the parent is not in the collection.
 No rules engine, parent traversal, ownership inference, or detail fallback is
 implemented. See the [source status](api-catalog.md#feat-browse-and-detail-status).
 
@@ -406,10 +429,11 @@ selected-ID API filter. The first-party reader returns definitions directly
 without a monster access map. Unexpected access fields are unsupported.
 No ownership, source-book access, or later read grant is inferred.
 
-Bounds are 1,000 raw rows/definitions, 1,000 references per definition, 1 MiB
-response/result, and 30/60 seconds for list/show. **The observed live collection
-was 1,160,568 bytes, so show rejects it with `BodyTooLarge` under the unchanged
-production cap.** There is no truncation, automatic continuation, cache,
+Bounds are 1,000 raw rows/definitions, 1,000 references per definition, 2 MiB
+for the show collection, 1 MiB for other responses and compact results, and
+30/60 seconds for list/show. The observed 1,160,568-byte collection exceeded
+the former 1 MiB cap. A later focused live core check passed. There is no
+truncation, automatic continuation, cache,
 partial output, or metadata-only show fallback.
 Denied, rejected/expired, missing, malformed, incomplete, unsupported, and
 limit failures produce tool errors, not empty success results.
@@ -426,6 +450,8 @@ identity coverage, and real sharing remain unverified. See the
 {"name":"monster_list","arguments":{}}
 {"name":"monster_list","arguments":{"name":"wolf","cr_max":"2","size_min_id":4,"size_max_id":5,"legendary":false}}
 {"name":"monster_list","arguments":{"name":"wolf","skip":10,"take":10}}
+{"name":"monster_list","arguments":{"name":"wolf","homebrew":"include"}}
+{"name":"monster_list","arguments":{"name":"wolf","homebrew":"only"}}
 {"name":"monster_show","arguments":{"id":"17"}}
 ```
 
@@ -436,6 +462,10 @@ filter fields in the [shared input table](cli.md#monster-pages-and-detail).
 `page`, `size_ids`, `mythic`, and `partnered_content` are rejected.
 Size bounds use `size_min_id` and `size_max_id`, from 2 Tiny through 7 Gargantuan.
 The old default exclusion of partnered content no longer applies.
+`homebrew` accepts `exclude` (default, official only), `include` (official and
+homebrew), or `only` (homebrew only). Source filters remain unchanged.
+Use a returned homebrew ID with `monster_show`; show has no homebrew selector.
+Homebrew status does not change access checks or grant detail access.
 CR bounds are literal strings, not service IDs. ID arrays permit at most 50
 unique positive `u32` values per field and 256 total. Numeric AC/average-HP and
 size bounds must be ordered. Legendary and lair selectors are optional booleans.
@@ -483,7 +513,8 @@ and unchanged `raw`, but omits `resolved`. This is an explicit backup, not an
 automatic fallback after a lookup failure. `raw` defaults to false and rejects
 null, strings, and numbers. Access checks and existing limits apply in both modes.
 
-List makes one bearer JSON collection GET with `showHomebrew=f`.
+List makes one bearer JSON collection GET. `homebrew: "exclude"` sends
+`showHomebrew=f`; `"include"` omits that key; `"only"` sends `showHomebrew=t`.
 It does not retrieve HTML, use an HTML fallback, filter locally, or fill pages.
 Even an empty result requires valid JSON pagination and an empty access map.
 Response offsets and sizes must match the request. Row counts must match the
@@ -507,6 +538,9 @@ MCP cancellation drops the read.
 These are local limits. Official client source establishes filter request
 construction, including Tags and Source Category. Approved user-run probes
 checked selected type/CR queries and a JSON empty result.
+The [official homebrew query source](api-survey.md#homebrew-monster-query-contract)
+establishes the three request modes. Live public, private, collected, and shared
+homebrew availability remains unverified.
 They do not prove full live filter enforcement, large batches, native
 account acceptance, owned/shared access, complete stat-block coverage, or full
 source-book text. See [evidence](api-survey.md#json-only-monster-query-contract)
@@ -594,12 +628,15 @@ not infer a server-side filter or paging request. Show adds the unchanged
 `/character/v5/game-data/races` collection read. It does not request the
 displayed website link.
 
-Missing or malformed page structure, duplicate IDs, denied reads, unsupported
-paging, and exceeded limits return tool errors without partial data. Browser
+Repeated collection IDs require distinct positive `entityRaceTypeId` values.
+A selected ID matching multiple records fails as ambiguous. Missing or
+malformed page structure, conflicting IDs, denied reads, unsupported paging,
+and exceeded limits return tool errors without partial data. Browser
 evidence confirms the public page structure only. Detail access, complete
 collection coverage, native compatibility, and the required null pagination
-field remain unverified. The shared core caps each result at 1 MiB and 1,000
-entries; list has a 30-second deadline and show has a 60-second deadline. See
+field remain unverified. The show collection cap is 2 MiB. The shared core caps
+other responses and each result at 1 MiB and 1,000 entries; list has a 30-second
+deadline and show has a 60-second deadline. See
 the [API survey](api-survey.md#species-and-legacy-race-candidate) and
 [CLI contract](cli.md#species-metadata-and-selected-detail).
 

@@ -24,8 +24,8 @@ selected routes; full live filter enforcement, native account acceptance, larger
 and owned/shared cases remain unverified.
 Issue #66 adds background metadata filters and selected raw definitions through
 both adapters. It requires a complete bounded source response. The observed
-collection exceeds the unchanged 1 MiB cap, so show fails explicitly for that
-response. Native compatibility, account acceptance, and real sharing remain
+collection exceeded the former 1 MiB cap. A focused live core check passed
+with the revised 2 MiB cap. Wider native compatibility and real sharing remain
 unverified. See the [background contract](api-catalog.md#background-read-contract).
 Protected-store operations have synthetic offline
 tests; Windows login creates the protected entry after service validation.

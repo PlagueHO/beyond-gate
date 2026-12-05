@@ -39,8 +39,12 @@ pub enum Scenario {
     InvalidSource,
     /// An unexpected access map requires a new contract.
     Unsupported,
-    /// Body exceeds the unchanged transport cap.
+    /// Collection body exceeds its transport cap.
     Oversized,
+    /// Public configuration exceeds its unchanged transport cap.
+    OversizedConfig,
+    /// Collection exceeds 1 MiB while its selected record remains small.
+    LargeCollection,
     /// Compact metadata fits, but padding the table would exceed 8 MiB.
     WideTable,
     /// Leaves the owned resource waiting until cancellation.
@@ -140,12 +144,22 @@ pub(super) fn website(scenario: Scenario, route: &str) -> String {
 /// Chooses an invented response for an exact fixed route.
 fn reply(scenario: Scenario, route: &str) -> (u16, String) {
     if route == "/api/config/json" {
+        if matches!(scenario, Scenario::OversizedConfig) {
+            return (200, " ".repeat(1024 * 1024 + 1));
+        }
         return (200,json!({"sources":[{"id":7,"sourceCategoryId":1}],"sourceCategories":[{"id":1,"name":"Invented"}]}).to_string());
     }
     match scenario {
         Scenario::Denied => return (403, "{}".to_owned()),
         Scenario::Rejected => return (401, "{}".to_owned()),
-        Scenario::Oversized => return (200, " ".repeat(1024 * 1024 + 1)),
+        Scenario::Oversized => {
+            let limit = if route == "/character/v5/game-data/backgrounds?sharingSetting=2" {
+                2 * 1024 * 1024
+            } else {
+                1024 * 1024
+            };
+            return (200, " ".repeat(limit + 1));
+        }
         _ => {}
     }
     if route.starts_with("/backgrounds?") {
@@ -193,7 +207,11 @@ fn reply(scenario: Scenario, route: &str) -> (u16, String) {
         Scenario::Unsupported => response["accessType"] = json!({"17":1,"18":1}),
         _ => {}
     }
-    (200, response.to_string())
+    let mut body = response.to_string();
+    if matches!(scenario, Scenario::LargeCollection) {
+        body.push_str(&" ".repeat(1024 * 1024));
+    }
+    (200, body)
 }
 
 /// Starts a local single-attempt service that checks cookie/bearer separation.

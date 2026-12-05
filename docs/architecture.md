@@ -38,7 +38,14 @@ validation, raw preservation, and repeatable parents. Native CLI/MCP acceptance
 remains unverified.
 Equipment show uses the core mixed API item page and explicit boolean classification.
 Magic-item show uses the shared item website cookie reader with a numeric ID or complete slug.
-Numeric IDs use tooltip name metadata as a hint for one website lookup page.
+Homebrew list/search uses a separate catalog for `--homebrew only`; `exclude`
+keeps the official default. Mixed results are unsupported. Unsupported
+homebrew source/category and partnered-content filters fail before reads.
+A separate bounded last-result ID-to-slug index selects numeric homebrew detail.
+It stores only checked public identities and never grants access.
+Missing hints or an unconfigured cache directory keep the official lookup.
+Invalid configured paths and malformed or unreadable hints fail.
+Numeric IDs without homebrew hints use tooltip name metadata for one website lookup page.
 Only the exact ID's checked link selects canonical detail. The three GETs share
 one identity and deadline. Missing lookup-page IDs fail without continuation.
 It checks canonical identity and passive description HTML, not raw API JSON.
@@ -275,7 +282,9 @@ Rules descriptions and snippets are excluded.
 Show validates the local ID, reads public source configuration, and makes one
 fresh bearer GET to the fixed feat collection. It validates the terminal
 envelope, every unique row and configured source reference, then returns only
-the selected raw definition. Synthetic sources cover denied, malformed,
+the selected raw definition. Selected links match the selected ID. Other rows
+may link to their declared repeatable parent, which need not be returned.
+Synthetic sources cover denied, malformed,
 incomplete, duplicate, and bounded results. There is no runtime
 fixture/endpoint override, parent traversal, access-code inference, rules
 engine, cache, or metadata-only detail fallback.
@@ -307,16 +316,16 @@ HTTP denial returns no content; unexpected access fields are unsupported.
 No full website or source-book coverage is claimed.
 
 Local bounds are 1,000 rows/definitions, 1,000 references per definition,
-1 MiB source/result bytes, and 30/60-second list/show deadlines. Filter arrays
+2 MiB for the show collection, 1 MiB for other responses and results, and
+30/60-second list/show deadlines. Filter arrays
 allow 50 unique positive option IDs each, names 256 UTF-8 bytes, and encoded
 queries 16 KiB. CLI tables retain the shared 8 MiB padded-output preflight.
 Cancellation drops the active future. No redirects, retries, detail fan-out,
 automatic continuation, cache, or partial results are added.
 
-The observed 1,160,568-byte collection exceeds production's unchanged 1 MiB cap.
-Show fails explicitly with `BodyTooLarge` for it, even if a selected record
-would fit. Browser schema evidence and synthetic adapter parity do not prove
-native acceptance, website/API identity coverage, or real sharing.
+The observed 1,160,568-byte collection exceeded the former 1 MiB cap. A focused
+live core check passed with the revised 2 MiB cap. This does not prove wider
+native adapter acceptance, website/API identity coverage, or real sharing.
 See the [source contract](api-catalog.md#background-read-contract).
 
 ## Monster read boundary
@@ -329,8 +338,11 @@ a product URL override.
 List uses a shared strict query model and JSON Schema for both adapters.
 It maps literal CR bounds, repeated service selector IDs, size and AC/HP bounds,
 and optional legendary/lair booleans to the official client's query keys.
-It makes one bearer JSON collection GET with explicit `skip`/`take` and fixed
-`showHomebrew=f`. There is no monster HTML reader, form validation, fallback,
+It makes one bearer JSON collection GET with explicit `skip`/`take`.
+Homebrew scope defaults to `exclude` (`showHomebrew=f`); `include` omits that
+key, and `only` sends `showHomebrew=t`. Source filters remain unchanged.
+Homebrew IDs use the same detail reader and fresh access check as official IDs.
+There is no monster HTML reader, form validation, fallback,
 selected-ID discovery, or local filtering. The source-book cookie guard is
 unchanged. Mythic and Partnered Content inputs are rejected; the old partnered
 exclusion is not preserved. Tags and Source Category remain supported.

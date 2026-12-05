@@ -15,7 +15,12 @@ use crate::{
     public_config::valid_text,
 };
 use serde_json::{Value, json};
-use std::{collections::HashSet, error::Error, fmt, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    error::Error,
+    fmt,
+    time::Duration,
+};
 use tokio::time::timeout;
 
 /// Maximum species entries in one website listing or source collection.
@@ -41,7 +46,7 @@ pub enum SpeciesError {
     InvalidResponse,
     /// The response shape does not establish a complete species collection.
     IncompleteResult,
-    /// A source identity occurs more than once.
+    /// Repeated source identities have conflicting types or an ambiguous selection.
     ConflictingIdentity,
     /// The selected ID is absent from the complete collection.
     MissingRecord,
@@ -143,6 +148,8 @@ pub async fn list(session: &Session) -> Result<Value, SpeciesError> {
 ///
 /// The returned `raw` value preserves every source field. Metadata, ownership,
 /// or presence in another result is not used as a grant.
+/// A selected ID must identify exactly one record, even when other IDs repeat
+/// with distinct positive type IDs.
 ///
 /// # Errors
 ///
@@ -151,14 +158,15 @@ pub async fn list(session: &Session) -> Result<Value, SpeciesError> {
 pub async fn show(session: &Session, id: &str) -> Result<Value, SpeciesError> {
     validate_id(id)?;
     let records = collection(session).await?;
-    let selected = records
-        .iter()
-        .find(|record| {
-            record["entityRaceId"]
-                .as_u64()
-                .is_some_and(|value| value.to_string() == id)
-        })
-        .ok_or(SpeciesError::MissingRecord)?;
+    let mut matching = records.iter().filter(|record| {
+        record["entityRaceId"]
+            .as_u64()
+            .is_some_and(|value| value.to_string() == id)
+    });
+    let selected = matching.next().ok_or(SpeciesError::MissingRecord)?;
+    if matching.next().is_some() {
+        return Err(SpeciesError::ConflictingIdentity);
+    }
     let mut result = metadata(selected)?;
     result["raw"] = selected.clone();
     finish(result)
@@ -171,7 +179,10 @@ async fn collection(session: &Session) -> Result<Vec<Value>, SpeciesError> {
     timeout(DEADLINE, async {
         let (client, origin) = source_client(&session)?;
         let value = session
-            .get_json::<Value>(&client, &format!("{origin}{COLLECTION}"))
+            .get_json::<Value>(
+                &client.for_collection_response(),
+                &format!("{origin}{COLLECTION}"),
+            )
             .await
             .map_err(|error| {
                 if error.kind() == SessionErrorKind::NotFound {
@@ -250,7 +261,7 @@ fn parse_collection(value: Value) -> Result<Vec<Value>, SpeciesError> {
     {
         return Err(SpeciesError::IncompleteResult);
     }
-    let mut ids = HashSet::new();
+    let mut ids: HashMap<u64, HashSet<Option<u64>>> = HashMap::new();
     for record in records {
         if record.get("accessType").is_some() || record.get("accessTypes").is_some() {
             return Err(SpeciesError::UnsupportedOperation);
@@ -260,8 +271,13 @@ fn parse_collection(value: Value) -> Result<Vec<Value>, SpeciesError> {
             .filter(|id| *id > 0)
             .ok_or(SpeciesError::InvalidResponse)?;
         metadata(record)?;
-        if !ids.insert(id) {
-            return Err(SpeciesError::ConflictingIdentity);
+        let race_type = record["entityRaceTypeId"].as_u64().filter(|n| *n > 0);
+        if let Some(types) = ids.get_mut(&id) {
+            if race_type.is_none() || types.contains(&None) || !types.insert(race_type) {
+                return Err(SpeciesError::ConflictingIdentity);
+            }
+        } else {
+            ids.insert(id, HashSet::from([race_type]));
         }
     }
     Ok(records.clone())
