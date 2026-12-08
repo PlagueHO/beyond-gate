@@ -1283,6 +1283,9 @@ on the hosted runner without starting another browser or reading account data.
 Cleanup still attempts every owned resource. If both an operation and cleanup fail, the operation remains
 the primary error and `cleanup_failures` reports fixed resource labels.
 Cleanup failure alone also fails the test.
+Directory removal uses bounded filesystem retries for transient errors such as
+Windows file locks. Cleanup diagnostics include only fixed resource labels and
+allowlisted error codes, never paths or raw error messages.
 After collecting failed-launch evidence, the runner aborts the owned browser
 through Puppeteer's launch signal and waits for process exit before directory
 cleanup. A five-second exit-wait limit reports a cleanup failure, not success.

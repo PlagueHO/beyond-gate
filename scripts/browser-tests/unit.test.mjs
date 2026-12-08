@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
-import { cleanupProbe, TEST_ROOT } from "./run.mjs";
+import { cleanupProbe, removeOwnedDirectory, TEST_ROOT } from "./run.mjs";
 
 /** Builds invented metadata, not a real browser or account snapshot. */
 function cookie() {
@@ -1181,6 +1181,9 @@ test("failed launch still runs every owned cleanup action and preserves both fai
   ])), (error) => {
     assert.equal(error, cause);
     assert.deepEqual(error.cleanup, ["native-host", "browser"]);
+    assert.deepEqual(error.cleanupErrors, [
+      { resource: "native-host", code: "other" }, { resource: "browser", code: "other" },
+    ]);
     assert.equal(JSON.stringify(error.cleanup).includes("private"), false);
     return true;
   });
@@ -1215,4 +1218,62 @@ test("browser and proxy cleanup failures do not prevent owned directory removal"
   });
   assert.equal(connectionsClosed, true);
   await assert.rejects(stat(directory), { code: "ENOENT" });
+});
+
+test("owned directory removal uses bounded retries and rejects other directories", async (context) => {
+  await mkdir(TEST_ROOT, { recursive: true });
+  const directory = await mkdtemp(join(TEST_ROOT, "edge-"));
+  const nested = join(directory, "nested");
+  await mkdir(nested);
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  let called = false;
+  await assert.rejects(removeOwnedDirectory(nested, async () => { called = true; }));
+  assert.equal(called, false);
+  await removeOwnedDirectory(directory, async (path, options) => {
+    assert.equal(path, directory);
+    assert.deepEqual(options, { recursive: true, force: false, maxRetries: 8, retryDelay: 500 });
+    await rm(path, options);
+  });
+  await assert.rejects(stat(directory), { code: "ENOENT" });
+});
+
+test("directory cleanup retries a temporarily locked Windows file", {
+  skip: process.platform !== "win32", timeout: 30000,
+}, async (context) => {
+  await mkdir(TEST_ROOT, { recursive: true });
+  const directory = await mkdtemp(join(TEST_ROOT, "edge-"));
+  const path = join(directory, "locked");
+  await writeFile(path, "synthetic");
+  const child = spawn("pwsh", ["-NoProfile", "-Command",
+    "$file = [System.IO.File]::Open($env:BEYOND_GATE_TEST_FILE, 'Open', 'Read', 'None'); " +
+    "try { [Console]::WriteLine('ready'); Start-Sleep -Seconds 6 } finally { $file.Dispose() }",
+  ], { env: { ...process.env, BEYOND_GATE_TEST_FILE: path }, stdio: ["ignore", "pipe", "ignore"] });
+  context.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = once(child, "exit");
+      child.kill();
+      await exited;
+    }
+    await rm(directory, { recursive: true, force: true });
+  });
+  const [ready] = await once(child.stdout, "data", { signal: AbortSignal.timeout(10000) });
+  assert.equal(ready.toString().trim(), "ready");
+  await removeOwnedDirectory(directory);
+  await assert.rejects(stat(directory), { code: "ENOENT" });
+});
+
+test("cleanup diagnostics retain only allowlisted error codes through nested cleanup", async () => {
+  const cause = Object.assign(new Error("synthetic-private path"), { code: "EPERM" });
+  await assert.rejects(withCleanup(async () => { throw new Error("primary"); }, () => cleanupActions([
+    ["browser-resources", () => cleanupActions([
+      ["fixture-directory", async () => { throw cause; }],
+      ["proxy", async () => { throw Object.assign(new Error("private"), { code: "private" }); }],
+    ])],
+  ])), (error) => {
+    assert.deepEqual(error.cleanupErrors, [
+      { resource: "fixture-directory", code: "EPERM" }, { resource: "proxy", code: "other" },
+    ]);
+    assert.equal(JSON.stringify(error.cleanupErrors).includes("private"), false);
+    return true;
+  });
 });
