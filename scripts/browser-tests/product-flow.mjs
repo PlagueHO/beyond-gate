@@ -243,6 +243,7 @@ async function probe(name, recipe) {
       const error = new Error(`${name}: ${stage} failed`, { cause });
       error.launch = cause.launch;
       error.cleanup = cause.cleanup;
+      error.cleanupErrors = cause.cleanupErrors;
       throw error;
     }
   }, () => cleanupActions([
@@ -280,6 +281,7 @@ export async function main({ build = buildHost, run = probe } = {}) {
     } catch (error) {
       console.error(JSON.stringify({ browser: name, status: "failed", error: error.message,
         launch: error.launch, cleanup_failures: error.cleanup,
+        cleanup_errors: error.cleanupErrors,
         fixture_detail: safeLaunchCause(error.cause) }));
       process.exitCode = 1;
     }

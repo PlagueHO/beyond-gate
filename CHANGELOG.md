@@ -781,6 +781,8 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Updated the browser pairing dependency to resolve RUSTSEC-2026-0620 without
+  weakening the Rust dependency policy.
 - Removed the unused chrono advisory exception after the dependency left the
   lockfile, restoring the strict dependency policy check.
 - Package checks use a complete website slug for equipment show. The unknown
