@@ -781,6 +781,10 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Dependency policy fixtures reuse the workspace lockfile before offline
+  resolution, so cached yanked versions do not prevent the synthetic checks.
+  Updated `serde_json` to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+  Dependency policy, rejection tests, and JSON features are unchanged.
 - Removed the unused chrono advisory exception after the dependency left the
   lockfile, restoring the strict dependency policy check.
 - Package checks use a complete website slug for equipment show. The unknown
