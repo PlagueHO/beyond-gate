@@ -18,9 +18,9 @@ through the shared core without credential input.
 Browser catalog contracts were inspected; native compatibility, real sharing,
 and live global traversal remain unverified.
 `monster_list` returns one metadata page, including locked entries.
-`monster_show` returns unchanged selected detail only for observed access code 1.
-Code 4 denies detail; unverified numeric codes, including 2 and 3, are unsupported
-for detail. Successful native monster acceptance remains unverified.
+`monster_show` returns unchanged selected detail for fresh access code 1 or 2.
+Code 4 denies detail; unverified numeric codes, including 3, are unsupported.
+Live MCP monster output remains unverified.
 `background_list` returns website-filtered metadata. `background_show` selects
 one raw definition from a fresh complete collection. A prior live collection
 exceeded the former 1 MiB cap. A focused live core check passed with the revised cap.
@@ -495,7 +495,7 @@ statistics, source references, and description fields. Neither missing fields
 nor rules versions are inferred.
 
 By default, show also adds `resolved` lookup metadata through the same core as CLI
-[monster detail](cli.md#monster-pages-and-detail). After a valid code-1 detail
+[monster detail](cli.md#monster-pages-and-detail). After a valid code-1 or code-2 detail
 and selected identity check, one credential-free public `/api/config/json` GET
 supplies names for alignment, CR, size, type, subtypes, environments, conditions,
 damage adjustments, languages, movements, senses, skills, saves, and abilities.
@@ -523,9 +523,9 @@ Every distinct raw ID must have exactly one numeric access key; extra keys fail.
 Output keeps API order. Show makes one selected service GET and, only after valid
 detail access and unless `raw` is true, one public configuration GET. A required session exchange
 can precede reads. All reads use one process-local session identity.
-Detail checks its own scalar
-access evidence. Only code 1 permits raw detail. Code 4 denies detail; unverified
-numeric codes, including 2 and 3, are explicitly unsupported for detail. Missing or invalid
+Detail requires its own scalar access code of 1 or 2 and preserves it in the
+result. Code 4 denies detail. Code 3 and other unverified numeric codes are
+unsupported. Missing or invalid
 access, malformed records, duplicate IDs, inconsistent pages, and limits return
 tool errors. Any failed row fails the whole page. HTTP 404, HTTP denial,
 rejected sessions, and expiry remain distinct. No metadata-only detail fallback,

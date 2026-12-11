@@ -119,11 +119,7 @@ async fn homebrew_detail_retains_denial_and_identity_checks() {
             "monster session read failed: access_denied",
         ),
         (Scenario::DeniedCode, "monster access denied"),
-        (
-            Scenario::UnsupportedCode,
-            "monster access code is not supported",
-        ),
-        (Scenario::SharedCode, "monster access code is not supported"),
+        (Scenario::CodeThree, "monster access code is not supported"),
         (Scenario::MissingAccess, "invalid monster response"),
         (Scenario::ChangedIdentity, "invalid monster response"),
     ] {
@@ -153,10 +149,19 @@ async fn homebrew_detail_retains_denial_and_identity_checks() {
     );
     let mut raw = fixture::record(117);
     raw["url"] = json!("https://www.dndbeyond.com/monsters/118-invented");
-    assert!(matches!(
-        parse_detail(json!({"data":raw,"accessType":1}), "117"),
-        Err(MonsterError::InvalidResponse)
-    ));
+    for code in [1, 2] {
+        assert!(matches!(
+            parse_detail(json!({"data":raw,"accessType":code}), "117"),
+            Err(MonsterError::InvalidResponse)
+        ));
+        assert!(matches!(
+            parse_detail(
+                json!({"data":fixture::record(118),"accessType":code}),
+                "117"
+            ),
+            Err(MonsterError::InvalidResponse)
+        ));
+    }
 }
 
 /// Preserves API order and follows offsets only when the caller explicitly requests them.
@@ -252,8 +257,8 @@ async fn batches_and_detail_preserve_shared_contracts() {
 async fn metadata_lists_preserve_access_codes_without_granting_detail() {
     for (scenario, codes, labels) in [
         (Scenario::DeniedCode, [4, 4, 4], ["stat_block_locked"; 3]),
-        (Scenario::UnsupportedCode, [2, 2, 2], ["available"; 3]),
-        (Scenario::SharedCode, [3, 3, 3], ["available"; 3]),
+        (Scenario::CodeTwo, [2, 2, 2], ["available"; 3]),
+        (Scenario::CodeThree, [3, 3, 3], ["available"; 3]),
         (
             Scenario::MixedAccess,
             [1, 4, 1],
@@ -282,21 +287,9 @@ async fn metadata_lists_preserve_access_codes_without_granting_detail() {
                 "pagination":{"skip":0,"take":10,"total":3,"next_skip":null}
             })
         );
-        let error = show(&session, "17", false)
-            .await
-            .expect_err("detail stays protected");
-        match scenario {
-            Scenario::DeniedCode | Scenario::MixedAccess => {
-                assert!(matches!(error, MonsterError::AccessDenied));
-            }
-            _ => assert!(matches!(error, MonsterError::UnsupportedAccess)),
-        }
         assert_eq!(
             fixture::routes(&session),
-            [
-                "/v1/Monster?skip=0&take=10&showHomebrew=f",
-                "/v1/Monster/17"
-            ]
+            ["/v1/Monster?skip=0&take=10&showHomebrew=f"]
         );
     }
 }
@@ -652,13 +645,21 @@ fn collection_requires_exact_identities_and_reported_access_codes() {
         assert_eq!(result["entries"][1]["access_code"], code);
         assert_eq!(result["entries"][1]["access"], label);
         assert!(result["entries"][1].get("raw").is_none());
-        if code != 1 {
-            assert!(
-                parse_detail(json!({"data":fixture::record(17), "accessType":code}), "17").is_err()
-            );
+        let detail = parse_detail(json!({"data":fixture::record(17), "accessType":code}), "17");
+        match code {
+            1 | 2 => assert_eq!(detail.expect("verified detail code")["access_code"], code),
+            4 => assert!(matches!(detail, Err(MonsterError::AccessDenied))),
+            _ => assert!(matches!(detail, Err(MonsterError::UnsupportedAccess))),
         }
     }
-    for code in [Value::Null, json!("1"), json!(-1), json!(1.5), json!(true)] {
+    for code in [
+        Value::Null,
+        json!("2"),
+        json!(-1),
+        json!(2.5),
+        json!(true),
+        json!({"17":2}),
+    ] {
         let mut mixed = valid.clone();
         mixed["accessType"]["17"] = code.clone();
         assert!(matches!(
@@ -698,9 +699,10 @@ fn collection_requires_exact_identities_and_reported_access_codes() {
 #[tokio::test]
 async fn detail_access_is_checked_independently() {
     let session = fixture::session(Scenario::AccessLost).expect("fixture");
-    list(&session, &MonsterQuery::default())
+    let listed = list(&session, &MonsterQuery::default())
         .await
-        .expect("earlier grant");
+        .expect("earlier metadata");
+    assert_eq!(listed["entries"][0]["access_code"], 2);
     assert!(matches!(
         show(&session, "17", false).await,
         Err(MonsterError::AccessDenied)
@@ -740,10 +742,11 @@ async fn lookup_failures_keep_detail_atomic_and_do_not_affect_lists() {
 /// Raw mode returns the authorized envelope without consulting lookup configuration.
 #[tokio::test]
 async fn raw_detail_skips_lookup_reads_and_preserves_source_fields() {
-    for scenario in [
-        Scenario::Normal,
-        Scenario::ConfigurationDenied,
-        Scenario::InvalidConfiguration,
+    for (scenario, code) in [
+        (Scenario::Normal, 1),
+        (Scenario::CodeTwo, 2),
+        (Scenario::ConfigurationDenied, 1),
+        (Scenario::InvalidConfiguration, 1),
     ] {
         let session = fixture::session(scenario).expect("fixture");
         let result = show(&session, "17", true).await.expect("raw detail");
@@ -752,7 +755,7 @@ async fn raw_detail_skips_lookup_reads_and_preserves_source_fields() {
             json!({
                 "id":"17","name":"Invented Beast",
                 "source_url":"https://www.dndbeyond.com/monsters/17-invented",
-                "access":"available","access_code":1,"raw":fixture::record(17)
+                "access":"available","access_code":code,"raw":fixture::record(17)
             })
         );
         assert_eq!(fixture::routes(&session), ["/v1/Monster/17"]);
@@ -764,8 +767,7 @@ async fn raw_detail_skips_lookup_reads_and_preserves_source_fields() {
 async fn raw_detail_keeps_access_identity_and_input_checks() {
     for scenario in [
         Scenario::DeniedCode,
-        Scenario::UnsupportedCode,
-        Scenario::SharedCode,
+        Scenario::CodeThree,
         Scenario::ChangedIdentity,
     ] {
         let session = fixture::session(scenario).expect("fixture");
