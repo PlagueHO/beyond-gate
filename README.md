@@ -307,10 +307,10 @@ nested values through one credential-free public configuration request.
 Unknown IDs remain explicit; source and account IDs stay unmapped.
 Use `monster show <id> --raw` or MCP `raw: true` to skip lookup mapping and its
 configuration request. The result keeps `raw` but omits `resolved`.
-Only observed code 1 permits raw detail; code 4 is denied, and unverified
-codes, including 2 and 3, are unsupported for detail. Browser probes checked
-selected routes. Full live filter enforcement, native monster account acceptance,
-larger batches, and owned/shared behavior remain unverified.
+Raw detail requires fresh access code 1 or 2. Code 4 denies detail, and
+unverified codes, including 3, are unsupported. Approved probes checked selected
+routes. Full live filter enforcement, live CLI/MCP detail output, larger batches,
+and owned/shared behavior remain unverified.
 Background commands use observed website filters for metadata and select one
 unchanged raw definition from a fresh complete authenticated collection.
 No ownership or monster access code is inferred. The collection has a 2 MiB

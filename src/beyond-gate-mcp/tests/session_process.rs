@@ -165,8 +165,8 @@ fn stored_session(name: &str) -> Session {
         "monster-rejected" => Some(monster_fixture::Scenario::Rejected),
         "monster-expired" => Some(monster_fixture::Scenario::Expired),
         "monster-denied-code" => Some(monster_fixture::Scenario::DeniedCode),
-        "monster-unsupported" => Some(monster_fixture::Scenario::UnsupportedCode),
-        "monster-shared" => Some(monster_fixture::Scenario::SharedCode),
+        "monster-code-two" => Some(monster_fixture::Scenario::CodeTwo),
+        "monster-code-three" => Some(monster_fixture::Scenario::CodeThree),
         "monster-mixed" => Some(monster_fixture::Scenario::MixedAccess),
         "monster-missing-access" => Some(monster_fixture::Scenario::MissingAccess),
         "monster-malformed" => Some(monster_fixture::Scenario::Malformed),
@@ -1696,13 +1696,13 @@ fn monster_contracts() {
             vec!["monster", "list", "-o", "json"],
         ),
         (
-            "monster-unsupported",
+            "monster-code-two",
             "monster_list",
             json!({}),
             vec!["monster", "list", "-o", "json"],
         ),
         (
-            "monster-shared",
+            "monster-code-three",
             "monster_list",
             json!({}),
             vec!["monster", "list", "-o", "json"],
@@ -1794,6 +1794,18 @@ fn monster_contracts() {
             vec!["monster", "show", "17", "--raw", "--format", "json"],
         ),
         (
+            "monster-code-two",
+            "monster_show",
+            json!({"id":"17"}),
+            vec!["monster", "show", "17"],
+        ),
+        (
+            "monster-code-two",
+            "monster_show",
+            json!({"id":"17","raw":true}),
+            vec!["monster", "show", "17", "--raw", "-o", "json"],
+        ),
+        (
             "monster-config-denied",
             "monster_show",
             json!({"id":"17","raw":true}),
@@ -1850,6 +1862,11 @@ fn monster_contracts() {
             );
         }
         if tool == "monster_show" {
+            assert_eq!(value["access"], "available");
+            assert_eq!(
+                value["access_code"],
+                if scenario == "monster-code-two" { 2 } else { 1 }
+            );
             if homebrew_detail {
                 assert_eq!(value["id"], "117");
             }
@@ -1872,11 +1889,13 @@ fn monster_contracts() {
         } else {
             assert!(value.get("resolved").is_none());
         }
-        let reported_access = match scenario {
-            "monster-denied-code" => Some(([4, 4, 4], ["stat_block_locked"; 3])),
-            "monster-unsupported" => Some(([2, 2, 2], ["available"; 3])),
-            "monster-shared" => Some(([3, 3, 3], ["available"; 3])),
-            "monster-mixed" => Some(([1, 4, 1], ["available", "stat_block_locked", "available"])),
+        let reported_access = match (tool, scenario) {
+            ("monster_list", "monster-denied-code") => Some(([4, 4, 4], ["stat_block_locked"; 3])),
+            ("monster_list", "monster-code-two") => Some(([2, 2, 2], ["available"; 3])),
+            ("monster_list", "monster-code-three") => Some(([3, 3, 3], ["available"; 3])),
+            ("monster_list", "monster-mixed") => {
+                Some(([1, 4, 1], ["available", "stat_block_locked", "available"]))
+            }
             _ => None,
         };
         if let Some((codes, labels)) = reported_access {
@@ -2068,7 +2087,7 @@ fn monster_contracts() {
             1,
         ),
         (
-            "monster-unsupported",
+            "monster-code-three",
             vec!["monster", "show", "117"],
             "monster_show",
             json!({"id":"117"}),
@@ -2140,15 +2159,7 @@ fn monster_contracts() {
             1,
         ),
         (
-            "monster-unsupported",
-            vec!["monster", "show", "17"],
-            "monster_show",
-            json!({"id":"17"}),
-            "not supported",
-            1,
-        ),
-        (
-            "monster-shared",
+            "monster-code-three",
             vec!["monster", "show", "17"],
             "monster_show",
             json!({"id":"17"}),

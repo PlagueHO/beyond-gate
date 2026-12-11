@@ -31,10 +31,10 @@ pub enum Scenario {
     Expired,
     /// HTTP success supplies access code 4.
     DeniedCode,
-    /// HTTP success supplies unverified access code 2.
-    UnsupportedCode,
-    /// HTTP success supplies unverified access code 3.
-    SharedCode,
+    /// HTTP success supplies access code 2.
+    CodeTwo,
+    /// HTTP success supplies unverified detail access code 3.
+    CodeThree,
     /// One otherwise valid page contains a denied row.
     MixedAccess,
     /// Enough uneven name widths to exceed padded table policy, not JSON policy.
@@ -55,7 +55,7 @@ pub enum Scenario {
     Oversized,
     /// JSON padded to exactly the transport's 1 MiB cap.
     ExactBody,
-    /// List permits code 1, but the selected detail now denies it.
+    /// List reports code 2, but the selected detail denies access.
     AccessLost,
     /// Leaves the resource waiting until cancellation or deadline.
     Waiting,
@@ -233,17 +233,17 @@ fn reply(scenario: Scenario, route: &str) -> (u16, String) {
         return (404, "{}".to_owned());
     };
     match scenario {
-        Scenario::DeniedCode | Scenario::UnsupportedCode | Scenario::SharedCode => {
+        Scenario::DeniedCode | Scenario::CodeTwo | Scenario::CodeThree | Scenario::AccessLost => {
             let code = match scenario {
                 Scenario::DeniedCode => 4,
-                Scenario::SharedCode => 3,
+                Scenario::CodeThree => 3,
                 _ => 2,
             };
             if let Some(grants) = value["accessType"].as_object_mut() {
                 for grant in grants.values_mut() {
                     *grant = json!(code);
                 }
-            } else {
+            } else if !matches!(scenario, Scenario::AccessLost) {
                 value["accessType"] = json!(code);
             }
         }

@@ -18,10 +18,10 @@ Issue #122 replaces HTML-first lists with one bearer JSON collection request.
 Filters share one strict query with size bounds and explicit `skip`/`take`;
 output has checked `next_skip`. Mythic/Partnered Content inputs are rejected.
 Lists return metadata and reported numeric access codes, including locked entries.
-Only observed code 1 permits raw detail. Code 4 denies detail; unverified
-numeric cases, including 2 and 3, are unsupported for detail. Browser probes checked the
-selected routes; full live filter enforcement, native account acceptance, larger batches,
-and owned/shared cases remain unverified.
+Issue #142 adds support for fresh detail code 2 alongside code 1. Code 4 denies
+detail. Code 3 and other unverified codes remain unsupported. Approved probes
+checked selected routes. Full live filter enforcement, live CLI/MCP detail
+output, larger batches, and owned/shared cases remain unverified.
 Issue #66 adds background metadata filters and selected raw definitions through
 both adapters. It requires a complete bounded source response. The observed
 collection exceeded the former 1 MiB cap. A focused live core check passed
