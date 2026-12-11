@@ -84,7 +84,9 @@ publish = false
     [IO.File]::WriteAllText($platformManifest, $platformText)
     [IO.File]::WriteAllText((Join-Path $fixture 'src/lib.rs'), '')
     [IO.File]::WriteAllText((Join-Path $fixture 'platform/src/lib.rs'), '')
-    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'cargo.ps1') generate-lockfile --offline --manifest-path $manifest
+    # Retain cached locked versions even when the registry has since yanked them.
+    Copy-Item -LiteralPath (Join-Path $root 'Cargo.lock') -Destination $lockfile
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'cargo.ps1') metadata --offline --format-version 1 --all-features --manifest-path $manifest | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw 'Cannot prepare the offline fixture. Fetch the locked workspace dependencies first.'
     }
