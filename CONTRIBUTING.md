@@ -331,6 +331,9 @@ See the [advisory reference](https://embarkstudios.github.io/cargo-deny/checks/a
 The controlled tests use an invented advisory for a cached dependency in an
 isolated path with spaces. Fetch workspace dependencies first with
 `pwsh -NoProfile -File .\scripts\cargo.ps1 fetch --locked`.
+The fixture starts from a copy of the workspace lockfile. Offline Cargo metadata
+reduces it to the fixture graph and retains cached locked versions, including
+yanked versions. The workspace lockfile is not changed.
 The tests make no network requests. They check advisory and license rejection,
 test-only and optional foreign-target dependencies, expired exceptions, both
 sides of the seven-day limit, missing database data, wrong or missing tools,

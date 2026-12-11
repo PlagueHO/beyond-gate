@@ -18,7 +18,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Monster list accepts `--homebrew exclude|include|only` and the matching MCP
   `homebrew` field. The default stays official-only. Mixed and homebrew-only
   searches keep source filters and explicit pagination. Selected homebrew IDs
-  use the existing show command and fresh code-1 access check.
+  use the existing show command and fresh detail access check.
   Official client source establishes request construction; synthetic tests cover
   results, no matches, and denied access. Live homebrew availability is unverified.
 - CLI `character list`, `campaign list`, `species list`, and `book list` now
@@ -265,8 +265,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   The original website-first list path is superseded by the JSON-only #122
   contract under Changed. Show preserves unchanged raw detail.
   Lists expose metadata and reported numeric access codes, including locked entries.
-  Only observed code 1 permits raw detail. Code 4 is denied for detail; all other
-  numeric cases, including 2 and 3, are explicitly unsupported for detail.
+  The original code-1-only detail check is superseded by the #142 fix under Fixed.
   HTTP denial, limits, and invalid or incomplete pages fail without partial results. Approved
   browser probes checked selected routes; synthetic checks cover adapter parity.
   Native account acceptance, full live filter enforcement, larger batches, and
@@ -781,6 +780,13 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Dependency policy fixtures reuse the workspace lockfile before offline
+  resolution, so cached yanked versions do not prevent the synthetic checks.
+  Updated `serde_json` to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+  Dependency policy, rejection tests, and JSON features are unchanged.
+- Monster show accepts and preserves a fresh detail access code of 2 in CLI and
+  MCP. Code 1 still works. Code 4 is denied, and code 3 and other unverified codes
+  remain unsupported. List metadata cannot grant detail access.
 - Removed the unused chrono advisory exception after the dependency left the
   lockfile, restoring the strict dependency policy check.
 - Package checks use a complete website slug for equipment show. The unknown
