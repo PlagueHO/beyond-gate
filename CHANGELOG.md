@@ -619,6 +619,9 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Updated the Linux Secret Service store to version 2 and zbus 6 to remove
+  unmaintained dependencies. Existing native stored-entry compatibility remains
+  unverified; process-only authentication does not use this store.
 - Updated `snow` to 0.10.3 and its Curve25519 dependency to a patched version
   for RUSTSEC-2026-0620. The pairing protocol and selected features are unchanged.
 - Species show permits repeated collection IDs with distinct positive type IDs.
