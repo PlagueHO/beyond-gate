@@ -224,6 +224,9 @@ mock, sample, file, kernel-keyring fallback, or plaintext backend.
 | macOS | [apple-native-keyring-store](https://docs.rs/apple-native-keyring-store/latest/apple_native_keyring_store/) with `keychain` | Uses the user's login Keychain, not the sandbox-only protected-data backend. Unlock the login keychain and review OS access prompts. |
 | Linux | [zbus-secret-service-keyring-store](https://docs.rs/zbus-secret-service-keyring-store/latest/zbus_secret_service_keyring_store/) with `crypto-rust` | Requires a user session D-Bus service and a Secret Service provider with an available default collection, such as GNOME Keyring or a compatible KDE Wallet. Start or unlock it through the desktop's normal tools, then run the command in that user session. No OpenSSL or libdbus build dependency is added. |
 
+The Linux backend uses version 2 of the Secret Service store. Compatibility
+with existing stored entries has not been verified against a native service.
+
 The service identity is `beyond-gate`; the account identity is `local-session`.
 Both adapters must use these same core operations. No actual username is part of
 the entry identity. On Windows the default target name is
