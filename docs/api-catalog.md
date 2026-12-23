@@ -543,7 +543,7 @@ CLI/MCP successful account acceptance remains unverified. A separately approved 
 | ID | Service | Method and path | Candidate inputs and result | Remaining contract |
 |----|---------|-----------------|-----------------------------|--------------------|
 | MON-01 | MONSTER | GET `/v1/Monster` | Implemented `search`, `skip`, `take`, three-state `showHomebrew`, and client-derived filter keys; metadata only, reported numeric `accessType`, numeric pagination | Selected type/CR queries checked manually; full live filter enforcement, homebrew availability, successful native acceptance, and large batches unverified; metadata is not a detail grant |
-| MON-02 | MONSTER | GET `/v1/Monster/{id}` | Implemented selected object `data`, scalar `accessType`; preserves raw detail and adds `resolved` through a subsequent CFG-01 read | Browser checked one code-1 detail; code 4 denied, codes 2/3 unsupported; native detail/lookup acceptance unverified |
+| MON-02 | MONSTER | GET `/v1/Monster/{id}` | Implemented selected object `data`, scalar `accessType`; preserves raw detail and adds `resolved` through a subsequent CFG-01 read | Approved probes observed fresh detail codes 1 and 2; code 4 denied, code 3 unsupported; live CLI/MCP detail and lookup output unverified |
 | CFG-01 | WEB | GET `/api/config/json` | Credential-free JSON accepted within 1 MiB; 268 sources and 50 categories; all 177 `LIB-01` IDs matched; named `Hidden Sources` category selects eight library records for exclusion; also supplies monster lookup labels | Library source/category identity only; configured ownership-only IDs are valid outside Web results, not replacement books or grants; native library parity passed; monster lookup parity is synthetic |
 
 The [monster follow-up research](api-survey.md#monster-list-and-detail-research)
@@ -555,8 +555,8 @@ Later explicitly approved account probes checked both routes and numeric paging.
 The user approved metadata-only lists that preserve all reported nonnegative
 integer access codes, including locked entries. No raw fields or ownership labels
 are returned. Missing or malformed codes, duplicate identities, and malformed
-metadata still fail the whole page. Selected detail requires observed code 1;
-code 4 is denied and all other numeric codes remain unsupported for detail.
+metadata still fail the whole page. Selected detail requires fresh code 1 or 2.
+Code 4 is denied and all other numeric codes remain unsupported for detail.
 List metadata never grants detail access.
 
 Production list makes one bearer JSON MON-01 request with `skip` default 0
@@ -566,7 +566,7 @@ The shared `homebrew` selector defaults to `exclude` (`showHomebrew=f`).
 `include` omits `showHomebrew`; `only` sends `showHomebrew=t`.
 The [official client source](api-survey.md#homebrew-monster-query-contract)
 establishes all three modes and keeps source filters independent.
-Selected homebrew detail uses the same MON-02 route and fresh code-1 check.
+Selected homebrew detail uses the same MON-02 route and fresh detail access check.
 No live public, private, collected, or shared homebrew coverage is claimed.
 Even empty results require valid JSON pagination and an empty access map.
 One session scope pins the protected identity. Detail makes one direct selected GET,
@@ -589,7 +589,7 @@ and `unknown` otherwise. The official client checks `isLegacy` separately.
 Labels do not change native detail authorization.
 List adds `pagination.skip`,
 `take`, source `total`, and nullable checked `next_skip`. Detail returns
-`access_code: 1` and unchanged `raw` only after its own fresh access check.
+the checked `access_code` and unchanged `raw` only after its own fresh access check.
 It also returns separate `resolved` lookup names with original IDs and nested
 values. Unknown IDs keep `name: null` and `lookup_status: "unresolved"`.
 Source and account IDs remain unmapped. Each referenced table and raw reference

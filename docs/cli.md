@@ -19,9 +19,9 @@ Windows/Linux catalog reads. Explicit HTML and Markdown can read one checked sel
 page. Browser metadata contracts were inspected under separate
 approvals. Native class/subclass acceptance has not been run.
 Monster commands return one metadata page, including locked entries, or unchanged
-selected detail. Only observed access code 1 permits raw detail. Code 4 denies
-detail; unverified codes, including 2 and 3, are unsupported for detail.
-Browser route probes passed; successful native acceptance remains unverified.
+selected detail. Fresh detail codes 1 and 2 permit raw detail. Code 4 denies
+detail; unverified codes, including 3, are unsupported for detail.
+A scoped native diagnostic observed detail code 2. Live CLI output remains unverified.
 
 See [native installation](installation.md) for binary setup and
 [authentication design](authentication-design.md#local-session-commands) for protected storage
@@ -93,7 +93,7 @@ operation. The CLI does not infer a source URL from an identifier.
 | [`class list/show`](#class-and-subclass-metadata) | Browse class identity and attribution | Windows/Linux; metadata only |
 | [`subclass list/show`](#class-and-subclass-metadata) | Browse subclasses with parent context | Windows/Linux; scoped or bounded global metadata |
 | [`species list/show`](#species-metadata-and-selected-detail) | Browse website metadata and selected raw detail | Windows/Linux; detail route is a candidate; live access unverified |
-| [`monster list/show`](#monster-pages-and-detail) | Read one metadata page or selected raw detail | Windows/Linux; raw detail requires verified access code 1 |
+| [`monster list/show`](#monster-pages-and-detail) | Read one metadata page or selected raw detail | Windows/Linux; raw detail requires fresh access code 1 or 2 |
 | [`background list/show`](#background-metadata-and-selected-detail) | Browse metadata or select one raw definition | Windows/Linux; complete bounded source reads; focused live core check passed |
 | [`feat list/show`](#feat-metadata-and-detail-status) | Browse feat metadata or select one raw definition | Windows/Linux; bounded protected collection |
 | [`equipment list/show`](#equipment-source-pages-and-raw-detail) | Website-filtered list and checked equipment HTML | Windows/Linux; numeric show uses last-result public hints |
@@ -758,9 +758,9 @@ with table and TSV. Padded tables are capped at 8 MiB; use JSON or TSV if a
 table exceeds that bound. Compact core JSON and each source body are capped
 at 1 MiB. The whole operation is capped at 30 seconds.
 
-Only observed code 1 permits raw detail from `show`. Code 4 returns access denied
-for detail. Codes 2, 3, and all other unverified numeric codes return unsupported
-for detail. A successful metadata list does not authorize a detail read.
+`show` requires a fresh scalar access code of 1 or 2 and preserves that code
+in the result. Code 4 returns access denied. Code 3 and other unverified
+numeric codes are unsupported. A successful metadata list does not authorize a detail read.
 Missing or malformed access codes, malformed fields, duplicate IDs, inconsistent
 pagination, and exceeded limits fail. Any invalid row fails the whole page without partial stdout.
 HTTP 404 means selected record not found; HTTP 403, rejected sessions, and

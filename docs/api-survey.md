@@ -727,7 +727,7 @@ origin comes from the [third-party endpoint definitions][candidate-endpoints].
 | `https://character-service.dndbeyond.com` | Characters and character-builder game data; Live and Client | Resource reads not implemented |
 | `https://www.dndbeyond.com` | Campaign endpoints and HTML listings; Live, Client, and Page | Resource reads not implemented |
 | `https://gamedata-service.dndbeyond.com` | Separate definition and vehicle rule-data service; Client | No live contract |
-| `https://monster-service.dndbeyond.com` | Separate monster service | Later approved code-1 page/detail and code-4 listing probes; native acceptance unverified |
+| `https://monster-service.dndbeyond.com` | Separate monster service | Approved probes observed detail codes 1 and 2 and locked list rows; live CLI/MCP output unverified |
 | `https://api.dndbeyond.com` | Production API configuration string; Client | Individual route bindings still need verification |
 | `https://dice-service.dndbeyond.com` | Production dice configuration string; Client | Individual route bindings still need verification |
 | `https://media.dndbeyond.com` | Public scripts and assets; Client and Page | Research source, not an access grant |
@@ -1089,7 +1089,7 @@ The candidate monster search shape has array `data`, an `accessType` map, and pa
 fields `take`, `skip`, `currentPage`, `pages`, and `total`.
 The candidate detail shape has object `data` and scalar `accessType`.
 Earlier probes observed access cases 1 and 4. A later manual diagnostic also
-observed code 2; it remains unsupported.
+observed code 2. A later [detail probe](#fresh-monster-detail-code-2) verified it separately.
 A visible name, partial record, or successful
 HTTP response must not be treated as permission to return a full stat block.
 
@@ -1218,7 +1218,7 @@ The user then chose implementation of the verified cases. The initial list and
 detail policy accepted code 1, rejected code 4, and returned unsupported errors
 for other numeric codes, including 2 and 3. One denied or unsupported row failed
 the whole page. The later user-approved metadata-only list policy below supersedes
-that list restriction. Detail still requires its own fresh code-1 check.
+that list restriction. At that stage, detail still required its own fresh code-1 check.
 Neither policy labels code 1 as a universal ownership or content grant.
 
 List and detail both contain description fields. Their presence does not prove
@@ -1452,7 +1452,7 @@ Approved user-run DevTools probes provided additional metadata:
 | Separately approved `monsterTypes=2` | One code-1 record with `typeId=2`; total 10 |
 | Separately approved `challengeRatingMax=1` | Zero rows, total 0 |
 | Repeated baseline | One code-1 record; total 18 |
-| Separate five-row access diagnostic | Four code-1 rows and one code-2 row; code 2 remains unsupported for raw detail |
+| Separate five-row access diagnostic | Four code-1 rows and one code-2 row; no detail request for the code-2 row |
 
 These are sampled checks, not proof for every row, ID, combination, or sharing
 case. A request that stopped did not complete its remaining probes.
@@ -1519,8 +1519,8 @@ listing. Lists now preserve IDs, names, checked links, and reported nonnegative
 integer access codes, including locked entries and unverified numeric codes.
 No raw fields or ownership labels are returned. This keeps complete source pages
 and pagination without local access filtering. Malformed rows or codes still fail
-the batch. Detail requires its own fresh code 1; code 4 denies raw detail and all
-other numeric codes remain unsupported for detail. No continuation is fetched.
+the batch. At that stage, detail required its own fresh code 1. Code 4 denied
+raw detail and other numeric codes were unsupported. No continuation is fetched.
 
 The user later reported code 2 as accessible and code 4 as permitting encounter
 use while locking the stat block. A proposed current/legacy interpretation was
@@ -1534,8 +1534,8 @@ No code from the bundle was executed and no account requests were sent.
 
 Shared output adds an `access` label: `available` for 1/2/3, `stat_block_locked`
 for 4, and `unknown` otherwise. The original numeric `access_code` is preserved.
-These website labels do not change the native code-1-only detail check.
-No new live requests accompanied this label change.
+These website labels did not change the detail check. No new live requests
+accompanied the label change.
 
 Later text-only inspection of the same official bundle established detail lookup
 construction. Module 83471 indexes `alignments`, `challengeRatings`, `creatureSizes`,
@@ -1606,7 +1606,7 @@ homebrew selector changes. Beyond Gate preserves those filters.
 Module 92490 uses the same configured monster service for filtered collection
 requests and selected `/{id}` reads. It has no separate homebrew detail route.
 Beyond Gate keeps its existing selected-ID reader, canonical-link validation,
-and stricter fresh code-1 detail requirement.
+and the fresh detail access requirement.
 
 The pinned [proxy query builder][mrprimate-proxy-config] corroborates the three
 encodings, but removes source filters in its homebrew-only mode. That proxy
@@ -1620,6 +1620,29 @@ raw/mapped output, denied or unsupported access, and CLI/MCP parity.
 These tests do not establish which public, private, collected, or shared homebrew
 records a real account can retrieve. No live homebrew acceptance is claimed.
 Further account tests require separate approval.
+
+### Fresh monster detail code 2
+
+For [#142](https://github.com/PlagueHO/beyond-gate/issues/142), text-only review of
+the pinned official bundle confirmed that the availability selector uses the
+collection access map. The selected-ID handler does not update that map in
+the same way. The bundle alone did not establish the scalar detail contract.
+
+Two approved diagnostics stopped before detail because their search pages
+contained code-4 rows. A revised Bodak-only scope treated other locked rows
+as metadata and did not request their details. It used one saved-session
+exchange, one bounded MON-01 search, and one selected MON-02 read. The page
+had two locked rows and one exact-name Bodak with list code 2. The selected
+response contained object `data` and scalar `accessType: 2`. The ID and
+canonical source link matched. No credentials, account identifiers, or record
+bodies were retained or printed.
+
+The detail reader accepts fresh scalar code 2 alongside code 1 and preserves
+the received code. Code 4 still denies detail. Code 3 and all other unverified
+numeric codes remain unsupported. The list still grants no access. This
+observation does not establish ownership, sharing, legacy status, or code-3
+detail behavior. Synthetic tests check CLI/MCP output. The live diagnostic did
+not run either adapter or fetch lookup configuration.
 
 ## Books, sources, and access checks
 

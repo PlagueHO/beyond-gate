@@ -24,7 +24,7 @@ The MCP adapter serves local stdio with four character/campaign tools, three
 book tools, and a credential-free Windows `auth_validate` tool.
 Two class tools provide class/subclass metadata, not raw definitions.
 Two monster tools provide metadata pages, including locked entries, and selected
-raw detail. Only observed access code 1 permits raw detail.
+raw detail. The selected response must supply a fresh access code of 1 or 2.
 Two species tools parse metadata from the fixed public website page and select
 unchanged raw detail from a fresh candidate collection. They do not infer
 ownership; live detail access remains unverified.
@@ -364,9 +364,9 @@ for 4, and `unknown` otherwise. Code 2 does not distinguish ownership from other
 access. Legacy status is a separate upstream `isLegacy` field, not an access code.
 No raw fields or ownership claims are returned.
 Absent or malformed codes fail the whole page.
-Direct detail requires fresh scalar code 1 and an exact selected ID.
-Code 4 denies detail; other numeric codes, including 2 and 3, remain unsupported
-for detail. List metadata never grants content access.
+Direct detail requires fresh scalar code 1 or 2 and an exact selected ID.
+The detail result preserves the reported code. Code 4 denies detail; other
+numeric codes, including 3, remain unsupported. List metadata never grants content access.
 Detail preserves the raw object without a guessed full schema,
 rules year, source ownership grant, or metadata-only fallback.
 The separate `resolved` block joins supported reference IDs to public lookup
@@ -396,7 +396,7 @@ Cancellation drops the in-flight core future. Typed HTTP and
 session causes remain distinct, with fixed redacted diagnostics.
 
 Official Encounter Builder source establishes the query serialization path.
-Approved browser probes checked selected JSON queries, code-1 detail, and denial.
+Approved probes checked selected JSON queries, code-1 and code-2 detail, and denial.
 Synthetic tests check the JSON-only path and CLI/MCP parity. Neither establishes
 complete live filter enforcement, native account acceptance, larger batches,
 owned/shared behavior, or complete source-book text.

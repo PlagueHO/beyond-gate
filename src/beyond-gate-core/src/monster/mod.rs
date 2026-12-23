@@ -1,7 +1,7 @@
 //! Bounded monster metadata pages and selected detail with fresh access checks.
 //!
 //! Lists preserve numeric access codes and add known labels without exposing raw content.
-//! Detail requires observed access code 1. Code 4 is denied; other numeric codes
+//! Detail requires observed access code 1 or 2. Code 4 is denied; other numeric codes
 //! remain unsupported for detail. Raw detail is untrusted data, not a rules engine.
 
 #[cfg(any(test, feature = "session-fixture"))]
@@ -84,7 +84,7 @@ impl fmt::Display for MonsterError {
             Self::MissingRecord => formatter.write_str("monster record not found"),
             Self::AccessDenied => formatter.write_str("monster access denied"),
             Self::UnsupportedAccess => formatter.write_str(
-                "monster access code is not supported; only verified code 1 is accepted",
+                "monster access code is not supported; only verified codes 1 and 2 are accepted",
             ),
             Self::LimitExceeded => formatter.write_str("monster result limit exceeded"),
             Self::TimedOut => formatter.write_str("monster operation timed out"),
@@ -159,7 +159,7 @@ pub async fn list(session: &Session, query: &MonsterQuery) -> Result<Value, Mons
 /// Reads one selected detail route, preserving every authorized raw source field.
 ///
 /// List candidates and previous access observations are not grants for this read.
-/// The selected response must supply access code 1 again.
+/// The selected response must supply its own scalar access code 1 or 2.
 /// Unless `raw` is true, one credential-free public configuration read then
 /// supplies separate labels. Raw mode omits `resolved`, not the detail envelope.
 ///
@@ -213,10 +213,10 @@ fn source_client(session: &Session, origin: &str) -> Result<(HttpClient, String)
     ))
 }
 
-/// Requires the observed detail-access contract; metadata is never a grant.
-fn detail_access(value: Option<&Value>) -> Result<(), MonsterError> {
+/// Returns the verified fresh detail code; list metadata is never a grant.
+fn detail_access(value: Option<&Value>) -> Result<u64, MonsterError> {
     match value.and_then(Value::as_u64) {
-        Some(1) => Ok(()),
+        Some(code @ (1 | 2)) => Ok(code),
         Some(4) => Err(MonsterError::AccessDenied),
         Some(_) => Err(MonsterError::UnsupportedAccess),
         None => Err(MonsterError::InvalidResponse),
@@ -306,7 +306,7 @@ fn parse_detail(mut value: Value, id: &str) -> Result<Value, MonsterError> {
     if !value.is_object() {
         return Err(MonsterError::InvalidResponse);
     }
-    detail_access(value.get("accessType"))?;
+    let code = detail_access(value.get("accessType"))?;
     let raw = value
         .get_mut("data")
         .ok_or(MonsterError::InvalidResponse)?
@@ -315,8 +315,8 @@ fn parse_detail(mut value: Value, id: &str) -> Result<Value, MonsterError> {
     if result["id"].as_str() != Some(id) {
         return Err(MonsterError::InvalidResponse);
     }
-    result["access_code"] = json!(1);
-    result["access"] = json!(access_label(1));
+    result["access_code"] = json!(code);
+    result["access"] = json!(access_label(code));
     result["raw"] = raw;
     Ok(result)
 }

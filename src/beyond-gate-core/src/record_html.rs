@@ -43,7 +43,7 @@ pub enum Resource {
     Feat,
     /// One selected species definition.
     Species,
-    /// One selected monster with fresh access code 1.
+    /// One selected monster with fresh access code 1 or 2.
     Monster,
     /// One canonical equipment website description.
     Equipment,

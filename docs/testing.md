@@ -467,11 +467,12 @@ Explicit raw mode must instead skip configuration entirely and return the same
 authorized envelope without `resolved`. Checks cover failing configuration,
 unchanged raw fields, access/identity/input rejection, and the Markdown path.
 Removed inputs fail before auth. Lists preserve reported numeric codes, including
-code 4 and unverified codes 2/3, while returning only IDs, names, links, access labels, and codes.
+codes 2, 3, and 4, while returning only IDs, names, links, access labels, and codes.
 Labels must be `available` for 1/2/3, `stat_block_locked` for 4, and `unknown` otherwise.
 Checks preserve numeric codes and keep website labels separate from detail authorization.
 Synthetic checks cover mixed and all-locked pages without dropped rows or raw fields.
-Selected detail still rejects code 4 and unverified numeric codes after a successful list.
+Selected detail preserves fresh codes 1 and 2. It rejects code 4 and unverified
+numeric codes even after a successful list.
 Missing or malformed access codes, extra keys, HTTP denial, rejected/expired sessions,
 malformed pagination, and incomplete batches fail without partial output. One explicit JSON batch,
 including an empty batch, makes one collection request. Failures must not
@@ -509,7 +510,9 @@ traced official client serialization and bounded manual probes. These scopes
 are closed. None is native CLI/MCP account acceptance. Full live filter
 enforcement, larger batches, owned/shared cases, and complete source-book
 coverage remain unverified.
-No live credentials or proprietary text are used by offline checks.
+The separate [Bodak diagnostic](api-survey.md#fresh-monster-detail-code-2)
+observed fresh detail code 2 for one matching record. It did not check live
+CLI/MCP output or lookup mapping. Offline checks use no live credentials or proprietary text.
 
 ### Class and subclass metadata checks
 
