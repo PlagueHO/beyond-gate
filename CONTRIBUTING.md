@@ -347,21 +347,9 @@ The checker does not inspect the documentation site's pnpm dependencies,
 GitHub Actions implementations, native system packages, or its own separately
 installed dependencies as part of this workspace policy.
 
-Three unmaintained-package advisories have approved temporary exceptions through
-2026-12-20. Compatible updates did not remove these dependencies.
-Each exception names its advisory, reason, and tracking issue:
-
-| Dependency | Advisory | Tracking issue |
-| --- | --- | --- |
-| zvariant 5.15.1 | RUSTSEC-2026-0370 | [#109](https://github.com/PlagueHO/beyond-gate/issues/109) |
-| zbus_names 4.3.5 | RUSTSEC-2026-0371 | [#112](https://github.com/PlagueHO/beyond-gate/issues/112) |
-| zvariant_derive 5.15.1 | RUSTSEC-2026-0372 | [#110](https://github.com/PlagueHO/beyond-gate/issues/110) |
-
-These are maintenance advisories, not vulnerability exceptions.
-The Linux keyring chain still requires zbus 5.
-The check resumes rejection after expiry. Remove exceptions when the affected
-dependencies leave the graph; unused advisory exceptions also fail the check.
-Do not renew them without maintainer approval.
+There are no advisory exceptions. Remove any future exceptions when the
+affected dependencies leave the graph; unused exceptions fail the check.
+Do not add or renew exceptions without maintainer approval.
 See [#38](https://github.com/PlagueHO/beyond-gate/issues/38).
 
 Review checker releases manually. Update the version in
