@@ -780,6 +780,8 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Updated the browser pairing dependency to resolve RUSTSEC-2026-0620 without
+  weakening the Rust dependency policy.
 - Dependency policy fixtures reuse the workspace lockfile before offline
   resolution, so cached yanked versions do not prevent the synthetic checks.
   Updated `serde_json` to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.

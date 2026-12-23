@@ -388,17 +388,26 @@ export async function launchBrowser(name, options, dependencies = {}) {
 export async function cleanupActions(actions) {
   const failures = [];
   const names = [];
+  const details = [];
   for (const [name, action] of actions) {
     try {
       await action();
     } catch (cause) {
       failures.push(cause);
       names.push(name);
+      if (cause?.cleanupErrors) {
+        details.push(...cause.cleanupErrors);
+      } else {
+        const code = ["EBUSY", "EMFILE", "ENFILE", "ENOTEMPTY", "EPERM", "EACCES", "ENOENT"]
+          .includes(cause?.code) ? cause.code : "other";
+        details.push({ resource: name, code });
+      }
     }
   }
   if (failures.length) {
     const error = new AggregateError(failures, "owned fixture cleanup failed");
     error.cleanup = names;
+    error.cleanupErrors = details;
     throw error;
   }
 }
@@ -419,6 +428,7 @@ export async function withCleanup(operation, cleanup) {
       failure.cleanup = [...new Set([
         ...(failure.cleanup ?? []), ...(error.cleanup ?? ["owned-resources"]),
       ])];
+      failure.cleanupErrors = [...(failure.cleanupErrors ?? []), ...(error.cleanupErrors ?? [])];
     }
   }
 }

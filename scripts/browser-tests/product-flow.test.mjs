@@ -86,6 +86,7 @@ test("both runner entry points preserve failure exit codes and safe launch diagn
 
           error.launch = { cause_reason: "timed-out", protocol_method: "Target.setAutoAttach" };
           error.cleanup = ["fixture-directory"];
+          error.cleanupErrors = [{ resource: "fixture-directory", code: "EPERM" }];
           throw error;
         },
       });
@@ -100,6 +101,7 @@ test("both runner entry points preserve failure exit codes and safe launch diagn
         cause_reason: "timed-out", protocol_method: "Target.setAutoAttach",
       });
       assert.deepEqual(record.cleanup_failures, ["fixture-directory"]);
+      assert.deepEqual(record.cleanup_errors, [{ resource: "fixture-directory", code: "EPERM" }]);
       for (const privateText of ["synthetic-secret", "synthetic-private", "private.invalid"]) {
         assert.equal(error.stderr.includes(privateText), false);
       }

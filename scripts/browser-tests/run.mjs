@@ -154,9 +154,9 @@ async function rejectingProxy() {
 }
 
 /** Deletes only the unique owned test directory after verifying its parent. */
-async function removeOwnedDirectory(path) {
+async function removeOwnedDirectory(path, remove = rm) {
   assert.equal(dirname(await realpath(path)), await realpath(TEST_ROOT));
-  await rm(path, { recursive: true, force: false, maxRetries: 3, retryDelay: 500 });
+  await remove(path, { recursive: true, force: false, maxRetries: 8, retryDelay: 500 });
 }
 
 /** Attempts all owned cleanup and reports failures without exposing filesystem details. */
@@ -230,6 +230,7 @@ async function probe(name) {
       const error = new Error(`${name}: ${phase} failed`, { cause });
       error.launch = cause.launch;
       error.cleanup = cause.cleanup;
+      error.cleanupErrors = cause.cleanupErrors;
       throw error;
     }
   }, () => cleanupProbe(name, browser, proxy, directory));
@@ -250,6 +251,7 @@ export async function main({ build = buildHost, run = probe } = {}) {
       console.error(JSON.stringify({
         browser: name, status: "failed", error: error.message,
         launch: error.launch, cleanup_failures: error.cleanup,
+        cleanup_errors: error.cleanupErrors,
         native_stage: error.cause?.stage, native_outcome: error.cause?.outcome,
       }));
       process.exitCode = 1;
@@ -257,7 +259,7 @@ export async function main({ build = buildHost, run = probe } = {}) {
   }
 }
 
-export { executable, rejectingProxy, registration, cleanupProbe, TEST_ROOT, REPO };
+export { executable, rejectingProxy, registration, cleanupProbe, removeOwnedDirectory, TEST_ROOT, REPO };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
