@@ -90,10 +90,13 @@ exit $LASTEXITCODE
 
     $editor = Get-Content -LiteralPath (Join-Path $root '.vscode/tasks.json') -Raw | ConvertFrom-Json
     $app = Get-Content -LiteralPath (Join-Path $root '.github/github-app.yml') -Raw
-    $entries = [regex]::Matches($app, "(?m)^  - name: '([^']+)'\r?\n    command: ([^\r\n]+)$")
-    $appNames = @($entries | ForEach-Object { $_.Groups[1].Value })
+    $entries = [regex]::Matches($app, "(?m)^  - name:\s*(['""])([^'""]+)\1\r?\n    command:\s*(?:(['""])([^'""]*)\3|([^\r\n]+))$")
+    $appNames = @($entries | ForEach-Object { $_.Groups[2].Value })
     $appCommands = @{}
-    foreach ($entry in $entries) { $appCommands[$entry.Groups[1].Value] = $entry.Groups[2].Value -split ' ' }
+    foreach ($entry in $entries) {
+        $command = if ($entry.Groups[4].Success) { $entry.Groups[4].Value } else { $entry.Groups[5].Value.Trim() }
+        $appCommands[$entry.Groups[2].Value] = $command -split ' '
+    }
     $editorNames = @($editor.tasks.label)
     if ($appNames.Count -ne $editorNames.Count -or
         @($appNames | Select-Object -Unique).Count -ne $appNames.Count -or
