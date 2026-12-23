@@ -57,6 +57,15 @@ fn first_id(book: &str) -> String {
     )
 }
 
+/// Preserves the hexadecimal identity for a length-separated empty value.
+#[test]
+fn digest_preserves_stable_hexadecimal_identity() {
+    assert_eq!(
+        digest(&[""]),
+        "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+    );
+}
+
 /// Preserves duplicate navigation roles and canonicalizes only the same-book legacy alias.
 #[test]
 fn navigation_roles_aliases_and_parent_links_are_stable() {
